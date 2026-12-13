@@ -1,0 +1,44 @@
+/* Interactive widgets shared by every Project Kovak view. */
+.segmented {
+  display: inline-flex;
+  align-items: stretch;
+  flex-wrap: wrap;
+  gap: 3px;
+  padding: 3px;
+  max-width: 100%;
+}
+.seg-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  min-height: 28px;
+  padding: 4px 10px;
+  border: 1px solid transparent;
+  background: transparent;
+  color: var(--fg-muted);
+  font-size: 11.5px;
+  font-weight: 500;
+  white-space: nowrap;
+}
+.seg-btn:hover:not(:disabled) { background: var(--surface-hover); color: var(--fg); }
+.seg-btn[aria-checked="true"] { border-color: color-mix(in srgb, var(--accent) 35%, var(--border)); }
+.switch { position: relative; display: inline-flex; width: 38px; height: 23px; flex: none; }
+.switch input { position: absolute; inset: 0; width: 100%; height: 100%; margin: 0; opacity: 0; z-index: 1; cursor: pointer; }
+.switch-track { position: absolute; inset: 0; border: 1px solid var(--border-strong); border-radius: 99px; background: var(--surface); transition: background 150ms ease; pointer-events: none; }
+.switch-track::after { content: ''; position: absolute; inset-inline-start: 3px; top: 3px; width: 15px; height: 15px; border-radius: 50%; background: var(--fg-muted); transition: transform 150ms ease, background 150ms ease; }
+.switch input:checked + .switch-track { background: var(--accent); border-color: var(--accent); }
+.switch input:checked + .switch-track::after { transform: translateX(calc(var(--inline-sign) * 15px)); background: var(--accent-fg); }
+.switch input:focus-visible + .switch-track { outline: 2px solid var(--accent); outline-offset: 3px; }
+.switch input:disabled { cursor: not-allowed; }
+.switch input:disabled + .switch-track { opacity: .4; }
+.section-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+.live-panel { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 16px; }
+.live-stat { display: flex; flex-direction: column; gap: 6px; min-width: 0; }
+.live-stat + .live-stat { border-inline-start: 1px solid var(--line); padding-inline-start: 20px; }
+.live-stat-label { color: var(--fg-muted); font-size: 12px; }
+.live-stat-val { color: var(--fg); font: 600 22px/1 var(--font-sans); font-variant-numeric: tabular-nums; }
+.live-stat-val small { margin-inline-start: 5px; color: var(--fg-subtle); font: 700 10px/1 var(--font-mono); }
+.filter-pill-count { color: var(--fg-subtle); font-size: 10px; }
+.callout-actions { flex-wrap: wrap; }
+@media (prefers-reduced-motion: reduce) { .switch-track, .switch-track::after { transition: none; } }

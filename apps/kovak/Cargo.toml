@@ -1,0 +1,52 @@
+[package]
+name = "kovak"
+description = "Command-line front end: inspect, census, convert, run."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[[bin]]
+name = "kovak"
+path = "src/main.rs"
+
+[dependencies]
+kovak-core.workspace = true
+kovak-pe.workspace = true
+kovak-loader.workspace = true
+kovak-hle.workspace = true
+kovak-shader = { workspace = true, features = ["host"] }
+kovak-game.workspace = true
+# Only for the diagnostics build's counting allocator (`main.rs` `HEAP`).
+kovak-gpu.workspace = true
+mimalloc.workspace = true
+anyhow.workspace = true
+blake3.workspace = true
+memchr.workspace = true
+clap.workspace = true
+walkdir.workspace = true
+kovak-tracy.workspace = true
+kovak-ultrawide.workspace = true
+tracing.workspace = true
+
+[features]
+# Debug-level logs and the debugging switches (frame capture, stack dumps,
+# the host debug layer, scripted keys). Off in a plain release build.
+diagnostics = [
+    "kovak-core/diagnostics",
+    "kovak-gpu/diagnostics",
+    "kovak-hle/diagnostics",
+    "kovak-loader/diagnostics",
+    "kovak-shader/diagnostics",
+]
+# A Tracy profiler client (`kovak-tracy`): zones, frame marks, plots and
+# thread names for `tracy-profiler` or `tracy-capture` to read. Off in the
+# release and diag builds.
+tracy = ["kovak-tracy/tracy"]
+# NVIDIA's Aftermath on Windows (`kovak-gpu` `aftermath.rs`, `KOVAK_AFTERMATH`): built only
+# when asked for (`--features aftermath`).
+aftermath = ["kovak-hle/aftermath"]
+
+[lints]
+workspace = true
