@@ -1,12 +1,12 @@
-# Export the square brand PNG as the multi-resolution Windows launcher/installer icon.
+# Export the square brand PNG as the multi-resolution Windows desktop/installer icon.
 [CmdletBinding()]
 param()
 
 $ErrorActionPreference = 'Stop'
 Add-Type -AssemblyName System.Drawing
 $root = Split-Path -Parent $PSScriptRoot
-$sourcePath = Join-Path $root 'launcher\public\kovak-mark.png'
-$iconPath = Join-Path $root 'launcher\src-tauri\icons\icon.ico'
+$sourcePath = Join-Path $root 'desktop\public\kovak-mark.png'
+$iconPath = Join-Path $root 'desktop\src-tauri\icons\icon.ico'
 $sizes = @(16, 20, 24, 32, 48, 64, 128, 256)
 $source = [Drawing.Bitmap]::new($sourcePath)
 $frames = [Collections.Generic.List[byte[]]]::new()

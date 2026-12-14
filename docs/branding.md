@@ -4,9 +4,9 @@ The supplied identity combines a beveled silver K, a lime orbit, and the KOVAK w
 
 ## Assets
 
-- [Wordmark](../launcher/public/kovak-wordmark.png): the original supplied PNG, preserved without modification. Used by the launcher and repository README.
-- [Square mark](../launcher/public/kovak-mark.png): the K and orbit prepared for app icons and the browser favicon.
-- [Windows icon](../launcher/src-tauri/icons/icon.ico): the square mark exported at 16, 20, 24, 32, 48, 64, 128, and 256 pixels. The launcher and Windows installer both use this icon.
+- [Wordmark](../desktop/public/kovak-wordmark.png): the original supplied PNG, preserved without modification. Used by the launcher and repository README.
+- [Square mark](../desktop/public/kovak-mark.png): the K and orbit prepared for app icons and the browser favicon.
+- [Windows icon](../desktop/src-tauri/icons/icon.ico): the square mark exported at 16, 20, 24, 32, 48, 64, 128, and 256 pixels. The launcher and Windows installer both use this icon.
 
 The title bar provides a dark background so the silver wordmark remains legible with every selectable theme. The default Kovak palette uses lime `#8cff00`, charcoal `#0c0f0b`, and silver-white `#f4f6f0`. The stored default preset ID remains `ember`, preserving existing settings and custom palette support.
 

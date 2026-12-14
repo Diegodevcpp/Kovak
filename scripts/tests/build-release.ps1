@@ -31,41 +31,41 @@ try {
     [void][IO.Directory]::CreateDirectory((Split-Path -Parent $packager))
     Copy-Item -LiteralPath (Join-Path $PSScriptRoot '..\build-release.ps1') -Destination $packager
     foreach ($file in @('LICENSE', 'README.md', 'CREDITS.md', 'docs/runtime.md',
-        'scripts/get-runtimes.ps1', 'crates/kovak-ultrawide/CREDITS.txt',
-        'crates/kovak-gpu/d3d12ma/LICENSE.txt', 'crates/kovak-gpu/d3d12ma/NOTICES.txt')) {
+        'scripts/get-runtimes.ps1', 'engine/viewport/CREDITS.txt',
+        'engine/renderer/d3d12ma/LICENSE.txt', 'engine/renderer/d3d12ma/NOTICES.txt')) {
         Set-FixtureFile $file 'fixture'
     }
     $package = 'name = "kovak-launcher"' + "`n" + 'version = "1.2.3"'
-    $lock = 'launcher/src-tauri/Cargo.lock'
-    Set-FixtureFile 'launcher/src-tauri/Cargo.toml' "[package]`n$package"
+    $lock = 'desktop/src-tauri/Cargo.lock'
+    Set-FixtureFile 'desktop/src-tauri/Cargo.toml' "[package]`n$package"
     Set-FixtureFile $lock "version = 4`n[[package]]`n$package"
-    Set-FixtureFile 'launcher/package.json' '{"version":"1.2.3"}'
-    Set-FixtureFile 'launcher/src-tauri/tauri.conf.json' '{"version":"1.2.3"}'
+    Set-FixtureFile 'desktop/package.json' '{"version":"1.2.3"}'
+    Set-FixtureFile 'desktop/src-tauri/tauri.conf.json' '{"version":"1.2.3"}'
     Set-FixtureFile 'CHANGELOG.md' "## Unreleased`n## 1.2.3 - Example"
     $linux = @('linux/setup.sh', 'linux/run.sh', 'linux/common.sh', 'linux/README.md')
     foreach ($file in $linux) { Set-FixtureFile $file 'fixture' }
     Set-FixtureFile 'linux/build.sh' 'source only'
-    $rust = 'crates/kovak-gpu/src/retired_shaders.rs'
+    $rust = 'engine/renderer/src/retired_shaders.rs'
     $list = 'const RETIRED: &[&str] = &['
     Set-FixtureFile $rust ($list + " // ignored`n" + '"aaaaaaaaaaaaaaaa.pixel",];')
     $shadow = '191ecaed66eea3b1.compute'
     $odName = "shader-replace/nvidia-od/$shadow.dxil"
     foreach ($shader in 'aaaaaaaaaaaaaaaa.pixel', 'bbbbbbbbbbbbbbbb.compute', $shadow) {
-        Set-FixtureFile "shaders/replace/$shader.hlsl" 'fixture'
+        Set-FixtureFile "resources/shaders/replace/$shader.hlsl" 'fixture'
         Set-FixtureFile "target/shader-replace/$shader.dxil" ('0' * 32)
     }
     Set-FixtureFile "target/$odName" ('2' * 32)
     Set-FixtureFile 'target/shader-replace/nvidia-od/bbbbbbbbbbbbbbbb.compute.dxil' 'unrelated'
     $id = 'KOVAK-BUILD-ID:aaaaaaaaaaaa-20260101000000;'
     Set-FixtureFile 'target/x86_64-pc-windows-msvc/release/kovak.exe' $id
-    Set-FixtureFile 'target/launcher/release/kovak-launcher.exe' $id
+    Set-FixtureFile 'target/desktop/release/kovak-launcher.exe' $id
     & git.exe init --quiet $fixture
     if ($LASTEXITCODE) { throw 'Fixture git init failed.' }
     # Ignore only the baseline files and outputs. New inputs must remain visible.
     $baseline = Get-ChildItem -LiteralPath $fixture -Recurse -File |
         ForEach-Object { $_.FullName.Substring($fixture.Length).Replace('\', '/') }
     Set-FixtureFile '.git/info/exclude' (($baseline + '/dist/') -join "`n")
-    foreach ($i in 1..7) { Set-FixtureFile "launcher/src-tauri/icons/icon-$i.png" 'draft' }
+    foreach ($i in 1..7) { Set-FixtureFile "desktop/src-tauri/icons/icon-$i.png" 'draft' }
     Set-FixtureFile 'dist/KOVAK-Setup.exe' 'old installer'
     Set-FixtureFile 'dist/kovak-win64.zip' 'old zip'
     Set-FixtureFile 'dist/kovak-win64/README.md' 'old folder'
@@ -162,19 +162,19 @@ try {
     Set-FixtureFile $lock ("[[package]]`n$package" -replace 'kovak-launcher', 'other')
     Assert-PackageFailure 'Expected one kovak-launcher package'
     Set-FixtureFile $lock "[[package]]`n$package"
-    Set-FixtureFile 'launcher/package.json' '{}'
+    Set-FixtureFile 'desktop/package.json' '{}'
     Assert-PackageFailure 'Versions disagree'
-    Set-FixtureFile 'launcher/package.json' '{"version":"1.2.3"}'
+    Set-FixtureFile 'desktop/package.json' '{"version":"1.2.3"}'
     foreach ($bad in 'missing', "$list];", ($list + '"aaaaaaaaaaaaaaaa.pixel", UNKNOWN];')) {
         Set-FixtureFile $rust $bad
         Assert-PackageFailure 'RETIRED'
     }
     Set-FixtureFile $rust ($list + '"aaaaaaaaaaaaaaaa.pixel"];')
-    Set-FixtureFile 'launcher/src-tauri/icons/icon-8.png' 'unexpected'
-    Assert-PackageFailure '\?\? launcher/src-tauri/icons/icon-8\.png'
-    Remove-Item -LiteralPath (Join-Path $fixture 'launcher/src-tauri/icons/icon-8.png')
-    Set-FixtureFile 'shaders/replace/local.hlsli' 'untracked'
-    Assert-PackageFailure '\?\? shaders/replace/local\.hlsli'
+    Set-FixtureFile 'desktop/src-tauri/icons/icon-8.png' 'unexpected'
+    Assert-PackageFailure '\?\? desktop/src-tauri/icons/icon-8\.png'
+    Remove-Item -LiteralPath (Join-Path $fixture 'desktop/src-tauri/icons/icon-8.png')
+    Set-FixtureFile 'resources/shaders/replace/local.hlsli' 'untracked'
+    Assert-PackageFailure '\?\? resources/shaders/replace/local\.hlsli'
     Set-FixtureFile 'target/shader-replace/bbbbbbbbbbbbbbbb.compute.dxil' ('1' * 32)
     Set-FixtureFile "target/shader-replace/$shadow.dxil" ('0' * 32)
     Set-FixtureFile "target/$odName" ('2' * 32)

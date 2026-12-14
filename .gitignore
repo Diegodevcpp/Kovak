@@ -2,8 +2,8 @@
 /dist/
 /Run-Bench.ps1
 node_modules/
-/launcher/src-tauri/target/
-/launcher/dist/
+/desktop/src-tauri/target/
+/desktop/dist/
 .pnpm-store/
 
 # Local settings and credentials.

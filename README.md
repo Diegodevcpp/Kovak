@@ -1,5 +1,5 @@
 <p align="center">
-  <img src="https://raw.githubusercontent.com/wagnur/Project-Kovak/main/launcher/public/kovak-wordmark.png" alt="Project Kovak" width="760">
+  <img src="https://raw.githubusercontent.com/wagnur/Project-Kovak/main/desktop/public/kovak-wordmark.png" alt="Project Kovak" width="760">
 </p>
 
 # Project Kovak
@@ -33,18 +33,19 @@ Create an empty `kovak-portable.txt` beside the launcher to keep its configurati
 The runtime needs the Rust toolchain in `rust-toolchain.toml`, Visual Studio C++ Build Tools, the Windows SDK, and an x64 DirectX Shader Compiler. Set `DXC` if the compiler is not on PATH. The launcher also needs Node.js 24 and pnpm 11. NSIS is required only for the Windows installer.
 
 ```powershell
-pnpm --dir launcher install --frozen-lockfile
-pnpm --dir launcher run build
-pnpm --dir launcher run test
+pnpm --dir desktop install --frozen-lockfile
+pnpm --dir desktop run build
+pnpm --dir desktop run test
 ```
 
 Run `scripts/check.ps1` for the runtime and native launcher checks. Commit source changes before running `scripts/build-release.ps1`, which builds and packages both executables from that commit. Pass `-SkipInstaller` for a portable package. Build output and downloaded dependencies are generated locally and are excluded from Git.
 
 ## Documentation
 
+- [Source layout and component boundaries](docs/architecture.md)
 - [Runtime settings and command-line usage](docs/runtime.md)
 - [Linux setup](linux/README.md)
-- [Launcher development](launcher/README.md)
+- [Launcher development](desktop/README.md)
 - [Changes](CHANGELOG.md)
 - [Brand assets](docs/branding.md)
 

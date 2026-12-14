@@ -3,7 +3,7 @@
 Builds and packages the portable Windows x64 release (kovak.exe and kovak-launcher.exe).
 .DESCRIPTION
 Both programs are built from the current checkout with a fresh build ID (commit + time) that is
-compiled into them (apps/kovak/build.rs, launcher/src-tauri/build.rs). Before and after zipping,
+compiled into them (runtime/build.rs, desktop/src-tauri/build.rs). Before and after zipping,
 the script checks that both executables carry that ID, so an executable left over from an
 earlier build or another target folder can never be packaged (v0.4.14 shipped a stale
 kovak.exe that way). It also refuses a checkout with uncommitted changes and versions that
@@ -143,9 +143,9 @@ function Invoke-Build([string]$Dir, [hashtable]$Env, [scriptblock]$Command) {
 $repo = (Get-Item -LiteralPath (Join-Path $PSScriptRoot '..')).FullName
 if (-not $TargetDir) { $TargetDir = Join-Path $repo 'target' }
 $TargetDir = $ExecutionContext.SessionState.Path.GetUnresolvedProviderPathFromPSPath($TargetDir)
-$launcherTargetDir = Join-Path $TargetDir 'launcher'
+$launcherTargetDir = Join-Path $TargetDir 'desktop'
 $targetTriple = 'x86_64-pc-windows-msvc'
-$launcherDir = Join-Path $repo 'launcher'
+$launcherDir = Join-Path $repo 'desktop'
 
 # The commit being released, and a clean checkout so the build matches it.
 $commit = (& git -C $repo rev-parse HEAD).Trim()
@@ -154,7 +154,7 @@ if (-not $AllowDirty) {
     $status = & git -C $repo status --porcelain=v1 --untracked-files=all
     if ($LASTEXITCODE -ne 0) { throw 'Could not check the checkout for uncommitted changes.' }
     # Only the seven untracked local icon drafts are exempt. Tracked changes still count.
-    $dirty = $status | Where-Object { $_ -cnotmatch '^\?\? launcher/src-tauri/icons/icon-[1-7]\.png$' }
+    $dirty = $status | Where-Object { $_ -cnotmatch '^\?\? desktop/src-tauri/icons/icon-[1-7]\.png$' }
     if ($dirty) {
         throw "The checkout has uncommitted changes:`n$($dirty -join "`n")`nCommit them or pass -AllowDirty."
     }
@@ -163,10 +163,10 @@ if (-not $AllowDirty) {
 # One version everywhere: the launcher reads its own to offer updates.
 $version = Get-LauncherVersion (Join-Path $launcherDir 'src-tauri\Cargo.toml')
 $versions = [ordered]@{
-    'launcher/src-tauri/Cargo.toml' = $version
-    'launcher/src-tauri/Cargo.lock' = Get-LauncherVersion (Join-Path $launcherDir 'src-tauri\Cargo.lock')
-    'launcher/src-tauri/tauri.conf.json' = (Get-Content -Raw -LiteralPath (Join-Path $launcherDir 'src-tauri\tauri.conf.json') | ConvertFrom-Json).version
-    'launcher/package.json' = (Get-Content -Raw -LiteralPath (Join-Path $launcherDir 'package.json') | ConvertFrom-Json).version
+    'desktop/src-tauri/Cargo.toml' = $version
+    'desktop/src-tauri/Cargo.lock' = Get-LauncherVersion (Join-Path $launcherDir 'src-tauri\Cargo.lock')
+    'desktop/src-tauri/tauri.conf.json' = (Get-Content -Raw -LiteralPath (Join-Path $launcherDir 'src-tauri\tauri.conf.json') | ConvertFrom-Json).version
+    'desktop/package.json' = (Get-Content -Raw -LiteralPath (Join-Path $launcherDir 'package.json') | ConvertFrom-Json).version
     'CHANGELOG.md' = ([regex]::Match((Get-Content -Raw -LiteralPath (Join-Path $repo 'CHANGELOG.md')), '(?m)^## (\d\S*)')).Groups[1].Value
 }
 $mismatches = @($versions.Values | Where-Object { $_ -isnot [string] -or $_ -cne $version })
@@ -247,11 +247,11 @@ Assert-BuildId 'kovak.exe' ([IO.File]::ReadAllBytes($exe)) $buildId
 Assert-BuildId 'kovak-launcher.exe' ([IO.File]::ReadAllBytes($launcherExe)) $buildId
 
 # build.rs writes shader output below the checkout, independent of CARGO_TARGET_DIR.
-$shaderSource = Join-Path $repo 'shaders\replace'
+$shaderSource = Join-Path $repo 'resources/shaders\replace'
 $shaderOutput = Join-Path $repo 'target\shader-replace'
-# Exclude shaders listed in RETIRED (crates/kovak-gpu/src/retired_shaders.rs) so clean installs
+# Exclude shaders listed in RETIRED (engine/renderer/src/retired_shaders.rs) so clean installs
 # do not ship retired replacements or log "is retired" lines on boot (#227).
-$shaderReplaceRs = Get-Content -Raw -LiteralPath (Join-Path $repo 'crates\kovak-gpu\src\retired_shaders.rs')
+$shaderReplaceRs = Get-Content -Raw -LiteralPath (Join-Path $repo 'engine\renderer\src\retired_shaders.rs')
 # Fail closed if the Rust format changes, even if some entries still look valid.
 $retiredBlocks = [regex]::Matches(($shaderReplaceRs -replace '(?m)//.*$', ''),
     '(?ms)^[ \t]*const RETIRED:\s*&\[&str\]\s*=\s*&\[(.*?)\];')
@@ -263,7 +263,7 @@ $retiredShaders = foreach ($entry in $retiredBlock.Split(',')) {
     }
     $Matches[1]
 }
-$latestInclude = Get-ChildItem -LiteralPath (Join-Path $repo 'shaders') -File -Recurse |
+$latestInclude = Get-ChildItem -LiteralPath (Join-Path $repo 'resources\shaders') -File -Recurse |
     Where-Object Extension -In '.hlsli', '.h' |
     Sort-Object LastWriteTimeUtc -Descending |
     Select-Object -First 1
@@ -339,9 +339,9 @@ $copies = [ordered]@{
     'CREDITS.md' = 'CREDITS.md'
     'docs/runtime.md' = 'docs\runtime.md'
     'scripts/get-runtimes.ps1' = 'scripts\get-runtimes.ps1'
-    'licenses/D3D12MA-LICENSE.txt' = 'crates\kovak-gpu\d3d12ma\LICENSE.txt'
-    'licenses/D3D12MA-NOTICES.txt' = 'crates\kovak-gpu\d3d12ma\NOTICES.txt'
-    'licenses/VI-Ultrawide-CREDITS.txt' = 'crates\kovak-ultrawide\CREDITS.txt'
+    'licenses/D3D12MA-LICENSE.txt' = 'engine\renderer\d3d12ma\LICENSE.txt'
+    'licenses/D3D12MA-NOTICES.txt' = 'engine\renderer\d3d12ma\NOTICES.txt'
+    'licenses/VI-Ultrawide-CREDITS.txt' = 'engine\viewport\CREDITS.txt'
 }
 
 # A release folder where someone installed runtimes or copied personal data is in use.

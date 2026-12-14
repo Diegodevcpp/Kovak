@@ -4,6 +4,7 @@
 
 ## 0.8.0
 
+- Organized source into engine components, desktop integration, runtime commands and patches, shader resources, and vendor dependencies.
 - Unified runtime crates, modules, environment variables, settings keys, and diagnostics under the Kovak name.
 - Rebuilt the portable Windows package with matching, commit-stamped runtime and launcher binaries.
 - Applied the silver K and lime orbit branding to the launcher, Windows icon, favicon, and repository header.

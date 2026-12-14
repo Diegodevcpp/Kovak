@@ -1,6 +1,6 @@
 [workspace]
 resolver = "3"
-members = ["crates/*", "apps/*"]
+members = ["engine/*", "runtime"]
 
 [workspace.package]
 version = "0.1.0"
@@ -11,19 +11,19 @@ publish = false
 
 [workspace.dependencies]
 # Internal crates
-kovak-core = { path = "crates/kovak-core" }
-kovak-pe = { path = "crates/kovak-pe" }
-kovak-loader = { path = "crates/kovak-loader" }
-kovak-hle = { path = "crates/kovak-hle" }
-kovak-gpu = { path = "crates/kovak-gpu" }
-kovak-shader = { path = "crates/kovak-shader" }
-kovak-formats = { path = "crates/kovak-formats" }
-kovak-pipeline = { path = "crates/kovak-pipeline" }
-kovak-game = { path = "crates/kovak-game" }
-kovak-tracy = { path = "crates/kovak-tracy" }
-kovak-ultrawide = { path = "crates/kovak-ultrawide" }
-kovak-deflate = { path = "crates/kovak-deflate" }
-kovak-opus = { path = "crates/kovak-opus" }
+kovak-core = { path = "engine/foundation" }
+kovak-pe = { path = "engine/executable" }
+kovak-loader = { path = "engine/loader" }
+kovak-hle = { path = "engine/services" }
+kovak-gpu = { path = "engine/renderer" }
+kovak-shader = { path = "engine/translation" }
+kovak-formats = { path = "engine/assets" }
+kovak-pipeline = { path = "engine/pipelines" }
+kovak-game = { path = "engine/title" }
+kovak-tracy = { path = "engine/telemetry" }
+kovak-ultrawide = { path = "engine/viewport" }
+kovak-deflate = { path = "engine/compression" }
+kovak-opus = { path = "engine/audio" }
 
 # External crates
 anyhow = "1.0.104"

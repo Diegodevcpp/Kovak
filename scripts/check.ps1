@@ -47,7 +47,7 @@ try {
     }
 
     if ($Scope -ne 'Runtime') {
-        Set-Location -LiteralPath (Join-Path $repo 'launcher')
+        Set-Location -LiteralPath (Join-Path $repo 'desktop')
         $pnpm = Get-Command pnpm -CommandType Application -ErrorAction SilentlyContinue | Select-Object -First 1
         $prefix = @()
         if (-not $pnpm) {
@@ -74,7 +74,7 @@ try {
             $env:COREPACK_ENABLE_AUTO_PIN = $autoPin
         }
 
-        Set-Location -LiteralPath (Join-Path $repo 'launcher\src-tauri')
+        Set-Location -LiteralPath (Join-Path $repo 'desktop\src-tauri')
         Invoke-Check $cargo @('test', '--locked')
     }
 } finally {
