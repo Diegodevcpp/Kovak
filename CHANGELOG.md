@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 1.3.0
 
 - Replaced buffer descriptor membership/change-set locks with bounded atomic bitmaps and a two-level dirty-word index. Retained the original locked backend behind KOVAK_OPT_BUFFER_INDEX=0, with randomized equivalence and concurrent drain checks.
 - Removed common-case heap allocations when recording and replaying up to four enhanced-barrier groups; larger packets spill normally and preserve record bytes.
