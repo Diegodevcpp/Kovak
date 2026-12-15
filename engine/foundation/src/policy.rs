@@ -10,12 +10,6 @@ use std::path::{Component, Path, PathBuf};
 /// Marker file at the root of the source tree.
 pub const ROOT_MARKER: &str = ".kovak-root";
 
-/// The source tree this binary was compiled from.
-fn compiled_workspace_root() -> PathBuf {
-    // engine/foundation -> workspace root
-    Path::new(env!("CARGO_MANIFEST_DIR")).join("..").join("..")
-}
-
 #[derive(Debug, thiserror::Error)]
 pub enum PolicyError {
     #[error(
@@ -32,22 +26,11 @@ pub enum PolicyError {
 
 /// Returns `Ok` only if `path` is outside every kovak source tree.
 ///
-/// `path` does not have to exist yet. Two checks are made:
-/// 1. it is not below the source tree this binary was built from;
-/// 2. none of its ancestors contains the [`ROOT_MARKER`] file (catches
-///    other clones/copies of the repository).
+/// `path` does not have to exist yet. Its resolved ancestors must not contain
+/// [`ROOT_MARKER`], which covers both the current checkout and other copies
+/// without embedding the build computer's source directory in the binary.
 pub fn ensure_outside_repo(path: &Path) -> Result<(), PolicyError> {
     let resolved = resolve(path)?;
-
-    if let Ok(root) = std::fs::canonicalize(compiled_workspace_root())
-        && root.join(ROOT_MARKER).is_file()
-        && resolved.starts_with(&root)
-    {
-        return Err(PolicyError::InsideRepo {
-            path: path.to_path_buf(),
-            root,
-        });
-    }
 
     for ancestor in resolved.ancestors() {
         if ancestor.join(ROOT_MARKER).is_file() {

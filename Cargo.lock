@@ -213,7 +213,7 @@ checksum = "a6cb138bb79a146c1bd460005623e142ef0181e3d0219cb493e02f7d08a35695"
 
 [[package]]
 name = "kovak"
-version = "0.1.0"
+version = "1.0.0"
 dependencies = [
  "anyhow",
  "blake3",
@@ -236,11 +236,11 @@ dependencies = [
 
 [[package]]
 name = "kovak-config"
-version = "0.1.0"
+version = "1.0.0"
 
 [[package]]
 name = "kovak-core"
-version = "0.1.0"
+version = "1.0.0"
 dependencies = [
  "anyhow",
  "thiserror",
@@ -250,18 +250,18 @@ dependencies = [
 
 [[package]]
 name = "kovak-deflate"
-version = "0.1.0"
+version = "1.0.0"
 dependencies = [
  "cc",
 ]
 
 [[package]]
 name = "kovak-formats"
-version = "0.1.0"
+version = "1.0.0"
 
 [[package]]
 name = "kovak-game"
-version = "0.1.0"
+version = "1.0.0"
 dependencies = [
  "kovak-core",
  "kovak-formats",
@@ -275,7 +275,7 @@ dependencies = [
 
 [[package]]
 name = "kovak-gpu"
-version = "0.1.0"
+version = "1.0.0"
 dependencies = [
  "anyhow",
  "blake3",
@@ -293,7 +293,7 @@ dependencies = [
 
 [[package]]
 name = "kovak-hle"
-version = "0.1.0"
+version = "1.0.0"
 dependencies = [
  "blake3",
  "kovak-core",
@@ -314,7 +314,7 @@ dependencies = [
 
 [[package]]
 name = "kovak-loader"
-version = "0.1.0"
+version = "1.0.0"
 dependencies = [
  "anyhow",
  "blake3",
@@ -329,14 +329,14 @@ dependencies = [
 
 [[package]]
 name = "kovak-opus"
-version = "0.1.0"
+version = "1.0.0"
 dependencies = [
  "cc",
 ]
 
 [[package]]
 name = "kovak-pe"
-version = "0.1.0"
+version = "1.0.0"
 dependencies = [
  "object",
  "thiserror",
@@ -344,7 +344,7 @@ dependencies = [
 
 [[package]]
 name = "kovak-pipeline"
-version = "0.1.0"
+version = "1.0.0"
 dependencies = [
  "anyhow",
  "blake3",
@@ -355,7 +355,7 @@ dependencies = [
 
 [[package]]
 name = "kovak-shader"
-version = "0.1.0"
+version = "1.0.0"
 dependencies = [
  "blake3",
  "kovak-tracy",
@@ -367,7 +367,7 @@ dependencies = [
 
 [[package]]
 name = "kovak-tracy"
-version = "0.1.0"
+version = "1.0.0"
 dependencies = [
  "tracy-client",
  "tracy-client-sys",
@@ -376,7 +376,7 @@ dependencies = [
 
 [[package]]
 name = "kovak-ultrawide"
-version = "0.1.0"
+version = "1.0.0"
 dependencies = [
  "miniz_oxide",
 ]

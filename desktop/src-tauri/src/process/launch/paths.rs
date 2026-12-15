@@ -13,8 +13,6 @@ impl Builder<'_> {
         child
             .env("KOVAK_GAME_DIR", &paths.game_dir)
             .env("KOVAK_CACHE_DIR", &paths.cache_dir);
-        let source_shaders =
-            Path::new(env!("CARGO_MANIFEST_DIR")).join("../../resources/shaders/replace");
         let shader_replace = if !paths.shader_replace.as_os_str().is_empty() {
             if !paths.shader_replace.is_dir() {
                 anyhow::bail!(
@@ -24,9 +22,7 @@ impl Builder<'_> {
             }
             Some(paths.shader_replace.clone())
         } else {
-            [root.join("shader-replace"), source_shaders]
-                .into_iter()
-                .find(|path| path.is_dir())
+            crate::pcsetup::resolve_shader_replace_dir(config, root)
         };
         let Some(dir) = shader_replace else {
             anyhow::bail!(

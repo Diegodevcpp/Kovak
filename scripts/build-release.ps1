@@ -223,11 +223,24 @@ if ($SkipBuild) {
     Invoke-Build $launcherDir @{ COREPACK_ENABLE_AUTO_PIN = '0' } { & $pnpm[0] @pnpmArgs install --frozen-lockfile }
     Invoke-Build $launcherDir @{ COREPACK_ENABLE_AUTO_PIN = '0' } { & $pnpm[0] @pnpmArgs run build }
 
+    # Keep compiler paths and PDB references independent of the build machine.
+    # Encoded flags preserve paths containing spaces as single arguments.
+    $releaseRustFlags = @('-C', 'link-arg=/PDBALTPATH:%_PDB%')
+    $buildProfileDirectory = [Environment]::GetFolderPath('UserProfile')
+    if ($buildProfileDirectory) {
+        foreach ($prefix in @($buildProfileDirectory, $buildProfileDirectory.Replace('\', '/')) | Select-Object -Unique) {
+            $releaseRustFlags += "--remap-path-prefix=$prefix=/build-user"
+        }
+    }
+    foreach ($prefix in @($repo, $repo.Replace('\', '/')) | Select-Object -Unique) {
+        $releaseRustFlags += "--remap-path-prefix=$prefix=/kovak"
+    }
+
     # kovak.exe: fat LTO and one codegen unit, as the published builds are.
     Invoke-Build $repo @{
         DXC = $dxc
-        RUSTFLAGS = '-C target-cpu=x86-64-v3'
-        CARGO_ENCODED_RUSTFLAGS = $null
+        RUSTFLAGS = $null
+        CARGO_ENCODED_RUSTFLAGS = ((@($releaseRustFlags) + @('-C', 'target-cpu=x86-64-v3')) -join [char]31)
         CARGO_TARGET_DIR = $TargetDir
         CARGO_PROFILE_RELEASE_LTO = 'fat'
         CARGO_PROFILE_RELEASE_CODEGEN_UNITS = '1'
@@ -237,7 +250,7 @@ if ($SkipBuild) {
     # Embed the web UI built above.
     Invoke-Build (Join-Path $launcherDir 'src-tauri') @{
         RUSTFLAGS = $null
-        CARGO_ENCODED_RUSTFLAGS = $null
+        CARGO_ENCODED_RUSTFLAGS = ($releaseRustFlags -join [char]31)
         CARGO_TARGET_DIR = $launcherTargetDir
         KOVAK_BUILD_ID = $buildId
     } { cargo build --release --locked }

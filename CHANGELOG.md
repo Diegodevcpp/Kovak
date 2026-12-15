@@ -1,7 +1,8 @@
 # Changelog
 
-## Unreleased
+## 1.0.0
 
+- Removed embedded development-checkout paths from release behavior and remapped compiler paths and PDB references for portable builds.
 - Removed leftover project branding from launcher diagnostics, translations, ultrawide options, and internal movie tags while preserving credits and legacy configuration support.
 - Split runtime startup, CLI parsing, commands, and title patch registration into application modules.
 - Added a shared configuration library with portable profiles, explicit environment precedence, and legacy variable aliases.
@@ -11,6 +12,7 @@
 - Coalesced concurrent conversion-cache misses and preserved existing cache keys and artifacts.
 - Reimplemented renderer descriptor allocation with a hierarchical availability index and bit-parallel contiguous-run search, with compatibility tests and a CPU benchmark.
 - Restored source attribution and extended configuration, CLI, desktop, and packaging regression coverage.
+
 ## 0.8.0
 
 - Organized source into engine components, desktop integration, runtime commands and patches, shader resources, and vendor dependencies.
