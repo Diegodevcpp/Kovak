@@ -193,6 +193,7 @@ let bindingsSaveTimer: number | undefined
 let bindingsRevision = 0
 let bindingsQueue: Promise<void> = Promise.resolve()
 let lastSaveFailure: { error: unknown } | undefined
+const saveFailures = new Set<string>()
 let capturedButton: number | null = null
 let capturingBind: { action: string; index: number | null } | null = null
 let lookKeysOpen = false
@@ -584,6 +585,9 @@ function updateSyncPill(): void {
   if (savingCount > 0) {
     pill.classList.add('is-busy')
     pill.innerHTML = `<span class="dot live"></span><span>${tx('Saving…')}</span>`
+  } else if (saveFailures.size > 0) {
+    pill.classList.remove('is-busy')
+    pill.innerHTML = `<span class="dot warn"></span><span>${tx('Save failed')}</span>`
   } else if (saveFlashText) {
     pill.classList.remove('is-busy')
     pill.innerHTML = `<span class="dot ok"></span><span>${esc(saveFlashText)}</span>`
@@ -591,13 +595,16 @@ function updateSyncPill(): void {
     pill.classList.remove('is-busy')
     pill.innerHTML = `<span class="dot ok"></span><span>${tx('Auto-saved')}</span>`
   }
-  pill.classList.toggle('is-flash', savingCount === 0 && !!saveFlashText)
+  pill.classList.toggle('is-flash', savingCount === 0 && saveFailures.size === 0 && !!saveFlashText)
   pill.title = t('Changes save automatically')
 }
 
-function reportSaveFailure(error: unknown): void {
+function reportSaveFailure(error: unknown, keys: string[] = ['config']): void {
   lastSaveFailure = { error }
+  for (const key of keys) saveFailures.add(key)
+  saveFlashText = ''
   setNotice(error, true)
+  updateSyncPill()
 }
 
 function saveConfig(flashLabel?: string, cacheDir?: string): Promise<void> {
@@ -613,6 +620,7 @@ function saveConfig(flashLabel?: string, cacheDir?: string): Promise<void> {
   })
   configQueue = write
     .then(() => {
+      saveFailures.delete('config')
       if (flashLabel) flashSaved(t('Saved · {0}', t(flashLabel)))
     })
     .catch(reportSaveFailure)
@@ -631,8 +639,9 @@ function flushSettingWrites(flashLabel?: string): Promise<void> {
   if (!keys.length) return settingsQueue
   pendingSettingWrites = {}
 
+  const failureKeys = keys.map(key => `settings:${config.paths.dataDir}:${key}`)
   if (!config.paths.dataDir) {
-    reportSaveFailure(t('Configure Data Directory in Settings → Game & Paths to save settings.ini.'))
+    reportSaveFailure(t('Configure Data Directory in Settings → Game & Paths to save settings.ini.'), failureKeys)
     return Promise.resolve()
   }
 
@@ -644,13 +653,15 @@ function flushSettingWrites(flashLabel?: string): Promise<void> {
   let failed = false
   settingsQueue = write
     .then(result => {
+      for (const key of failureKeys) saveFailures.delete(key)
+      for (const key of keys) saveFailures.delete(`settings::${key}`)
       if (request !== settingsRequest) return
       values = result
       if (flashLabel) flashSaved(t('Saved · {0}', t(flashLabel)))
     })
     .catch(error => {
       failed = true
-      reportSaveFailure(error)
+      reportSaveFailure(error, failureKeys)
     })
     .finally(() => {
       savingCount = Math.max(0, savingCount - 1)
@@ -1801,17 +1812,19 @@ function persistBindings(label = t('Saved'), reset = false): Promise<void> {
     const payload = reset
       ? await invoke('reset_bindings', paths)
       : await invoke('save_bindings', { ...paths, bindings: snapshot! })
+    saveFailures.delete('bindings')
     if (revision !== bindingsRevision) return
     applyBindings(payload)
     if (!config.paths.bindings && payload.path) {
       config.paths.bindings = payload.path
-      await saveConfig()
+      // saveConfig reports its own failure; do not mark the binding file failed.
+      await saveConfig().catch(() => undefined)
     }
     if (revision === bindingsRevision) flashSaved(label)
   }).catch(error => {
+    reportSaveFailure(error, ['bindings'])
     if (revision !== bindingsRevision) return
     bindingsError = error instanceof Error ? error.message : String(error)
-    reportSaveFailure(error)
   }).finally(() => {
     savingCount = Math.max(0, savingCount - 1)
     updateSyncPill()
@@ -2369,7 +2382,7 @@ function renderSettings(): string {
             .join('')}
         </div>
         <div class="settings-header-right">
-          <span class="sync-pill" id="settings-sync-pill" role="status"><span class="dot ok"></span><span>${esc(t('Auto-saved'))}</span></span>
+          <span class="sync-pill" id="settings-sync-pill" role="status"><span class="dot ${saveFailures.size ? 'warn' : 'ok'}"></span><span>${esc(t(saveFailures.size ? 'Save failed' : 'Auto-saved'))}</span></span>
           <button type="button" class="link-btn quiet" id="reset-tab-btn" data-action="reset-tab">
             ${icons.revert}<span>${esc(t('Reset tab'))}</span>
           </button>

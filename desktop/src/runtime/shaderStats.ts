@@ -7,10 +7,12 @@ export class ShaderStats {
   newlyTranslated: number | null = null
   pipelines: number | null = null
   skipped: number | null = null
+  failedPipelines: number | null = null
+  unreadableInputs: number | null = null
   compatibility = false
 
   ingest(text: string): boolean {
-    const prepared = text.match(/^\s*prepared\s+(\d+)\/(\d+) shaders \((\d+) cached, (\d+) newly translated, (\d+) pipelines, (\d+) skipped\)/i)
+    const prepared = text.match(/^\s*prepared\s+(\d+)\/(\d+) shaders \((\d+) cached, (\d+) newly translated, (\d+) pipelines, (\d+) skipped(?:, (\d+) failed pipelines, (\d+) unreadable inputs)?\)/i)
     if (prepared) {
       const [ok, total, cached, translated, pipelines, skipped] = prepared.slice(1).map(Number)
       this.compatibility = false
@@ -20,6 +22,8 @@ export class ShaderStats {
       this.newlyTranslated = translated
       this.pipelines = pipelines
       this.skipped = skipped
+      this.failedPipelines = prepared[7] === undefined ? null : Number(prepared[7])
+      this.unreadableInputs = prepared[8] === undefined ? null : Number(prepared[8])
       return true
     }
 
@@ -49,7 +53,8 @@ export class ShaderStats {
 
   summary(interrupted: boolean, t: (text: string) => string = text => text, locale?: string): string {
     const incomplete = interrupted || (!this.compatibility && this.done != null && this.total != null && this.done < this.total)
-    const parts = [incomplete ? t('Shader preparation incomplete') : t('Shader preparation finished')]
+    const warnings = (this.failedPipelines ?? 0) > 0 || (this.unreadableInputs ?? 0) > 0 || (this.failedPipelines !== null && (this.skipped ?? 0) > 0)
+    const parts = [incomplete ? t('Shader preparation incomplete') : warnings ? t('Shader preparation completed with warnings') : t('Shader preparation finished')]
     if (this.done != null && this.total != null) {
       parts.push(t(this.label) + ' ' + this.done.toLocaleString(locale) + ' / ' + this.total.toLocaleString(locale))
     }
@@ -57,6 +62,8 @@ export class ShaderStats {
     if (this.newlyTranslated != null) parts.push(t('Newly translated') + ' ' + this.newlyTranslated.toLocaleString(locale))
     if (this.pipelines != null) parts.push(t('Pipelines') + ' ' + this.pipelines.toLocaleString(locale))
     if (this.skipped != null) parts.push(t('Skipped') + ' ' + this.skipped.toLocaleString(locale))
+    if (this.failedPipelines != null) parts.push(t('Failed pipelines') + ' ' + this.failedPipelines.toLocaleString(locale))
+    if (this.unreadableInputs != null) parts.push(t('Unreadable inputs') + ' ' + this.unreadableInputs.toLocaleString(locale))
     return parts.join(' · ')
   }
 }

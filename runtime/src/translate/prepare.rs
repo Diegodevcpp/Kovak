@@ -70,30 +70,55 @@ impl Stats {
 
 // An inaccessible game file is skippable. Running out of memory means
 // preparation is incomplete and must surface to the launcher.
-fn check_read(path: &std::path::Path, result: std::io::Result<()>) -> Result<()> {
-    if let Err(error) = result
-        && error.kind() == std::io::ErrorKind::OutOfMemory
-    {
-        return Err(anyhow::Error::new(error).context(format!(
-            "out of memory scanning shaders in {}",
-            path.display()
-        )));
+fn check_read(path: &std::path::Path, result: std::io::Result<()>) -> Result<bool> {
+    match result {
+        Ok(()) => Ok(true),
+        Err(error) if error.kind() == std::io::ErrorKind::OutOfMemory => {
+            Err(anyhow::Error::new(error).context(format!(
+                "out of memory scanning shaders in {}", path.display()
+            )))
+        }
+        Err(error) => {
+            eprintln!("Shader preparation: could not read {}: {error}", path.display());
+            Ok(false)
+        }
     }
-    Ok(())
 }
 
 fn scan(
     paths: &[PathBuf],
     mut submit: impl FnMut(Vec<u8>, blake3::Hash) -> Result<()>,
     mut report: impl FnMut(usize, usize),
-) -> Result<(usize, Duration)> {
+) -> Result<(usize, Duration, usize)> {
     let mut hashing = Duration::ZERO;
+    let mut unreadable = 0;
     let mut seen = HashSet::new();
     let mut last = Instant::now();
-    for (i, entry) in super::input_files(paths).enumerate() {
+    let mut files = 0;
+    for entry in paths.iter().flat_map(walkdir::WalkDir::new) {
+        let entry = match entry {
+            Ok(entry) => entry,
+            Err(error) => {
+                let path = error.path().map_or_else(|| PathBuf::from("<unknown>"), PathBuf::from);
+                let error = error.into_io_error().unwrap_or_else(|| std::io::Error::other("directory traversal failed"));
+                unreadable += usize::from(!check_read(&path, Err(error))?);
+                continue;
+            }
+        };
+        if !entry.file_type().is_file() { continue; }
+        match entry.metadata() {
+            Ok(meta) if meta.len() <= super::MAX_FILE => {},
+            Ok(_) => continue,
+            Err(error) => {
+                let error = error.into_io_error().unwrap_or_else(|| std::io::Error::other("metadata lookup failed"));
+                unreadable += usize::from(!check_read(entry.path(), Err(error))?);
+                continue;
+            }
+        }
+        files += 1;
         let mut tick = |unique| {
             if last.elapsed() >= Duration::from_secs(2) {
-                report(i + 1, unique);
+                report(files, unique);
                 last = Instant::now();
             }
         };
@@ -112,10 +137,16 @@ fn scan(
             submitted.is_ok()
         });
         submitted?;
-        check_read(entry.path(), read)?;
+        unreadable += usize::from(!check_read(entry.path(), read)?);
         tick(seen.len());
     }
-    Ok((seen.len(), hashing))
+    Ok((seen.len(), hashing, unreadable))
+}
+
+// Limit the initial pool, not the current slots: the existing queue can
+// grow active concurrency again if memory headroom improves during a scan.
+fn fast_prepare_workers(jobs: Option<usize>, logical: usize) -> usize {
+    jobs.unwrap_or(logical).clamp(1, logical.clamp(1, 24))
 }
 
 pub fn prepare_shaders(paths: Vec<PathBuf>, mode: PrepareMode, jobs: Option<usize>) -> Result<()> {
@@ -145,7 +176,11 @@ pub fn prepare_shaders(paths: Vec<PathBuf>, mode: PrepareMode, jobs: Option<usiz
     // This pool starts before discovery, so unlike a batch it cannot cap
     // an excessive --jobs value by the number of containers in advance.
     let amd = emit::host_is_amd();
-    let threads = worker_threads(jobs, logical, pipelines, amd, |n| n).min(logical.max(24));
+    let threads = if pipelines {
+        worker_threads(jobs, logical, true, amd, |n| n)
+    } else {
+        fast_prepare_workers(jobs, logical)
+    };
     let slots = || kovak_gpu::pipeline::compile_slots(threads);
     let queue: WorkQueue<(Vec<u8>, bool)> = WorkQueue::new(4096);
     let stats = Mutex::new(Stats::default());
@@ -157,7 +192,7 @@ pub fn prepare_shaders(paths: Vec<PathBuf>, mode: PrepareMode, jobs: Option<usiz
     };
     let history = start.elapsed();
     let mut blocked = Duration::ZERO;
-    let ((total, hashing), discovery) = std::thread::scope(|scope| -> Result<_> {
+    let ((total, hashing, unreadable), discovery) = std::thread::scope(|scope| -> Result<_> {
         let _producer = queue.producer();
         super::spawn_workers(scope, threads, || {
             let _worker = queue.worker();
@@ -227,10 +262,6 @@ pub fn prepare_shaders(paths: Vec<PathBuf>, mode: PrepareMode, jobs: Option<usiz
         Ok((counts, start.elapsed().saturating_sub(blocked + history)))
     })?;
 
-    if total == 0 {
-        println!("prepared     0/0 shaders (no shader containers found)");
-        return Ok(());
-    }
     let s = stats.into_inner().unwrap();
     let delivery = queue.stats();
     tracing::debug!(
@@ -258,10 +289,11 @@ pub fn prepare_shaders(paths: Vec<PathBuf>, mode: PrepareMode, jobs: Option<usiz
         history.as_millis(),
     );
     println!(
-        "prepared     {}/{total} shaders ({hits} cached, {misses} newly translated, {} pipelines, {} skipped)",
+        "prepared     {}/{total} shaders ({hits} cached, {misses} newly translated, {} pipelines, {} skipped, {} failed pipelines, {unreadable} unreadable inputs)",
         s.done - s.skipped,
         s.pipelines,
         s.skipped,
+        s.failed_pipelines,
     );
     Ok(())
 }
@@ -315,7 +347,8 @@ mod tests {
         use std::io::{Error, ErrorKind};
 
         let path = std::path::Path::new("large.rpf");
-        check_read(path, Err(Error::from(ErrorKind::PermissionDenied))).unwrap();
+        assert!(!check_read(path, Err(Error::from(ErrorKind::PermissionDenied))).unwrap());
+        assert!(check_read(path, Ok(())).unwrap());
         let err = check_read(path, Err(Error::from(ErrorKind::OutOfMemory))).unwrap_err();
         assert!(err.to_string().contains("large.rpf"));
         assert_eq!(
@@ -371,7 +404,7 @@ mod tests {
 
         let paths = [first.clone(), other.clone(), copy.clone()];
         let mut prepared = Vec::new();
-        let (n, _) = scan(
+        let (n, _, unreadable) = scan(
             &paths,
             |bytes, _| {
                 prepared.push(bytes);
@@ -381,6 +414,7 @@ mod tests {
         )
         .unwrap();
         assert_eq!(n, 1);
+        assert_eq!(unreadable, 0);
         assert_eq!(prepared, [shader]);
         std::fs::remove_file(first)?;
         std::fs::remove_file(other)?;
@@ -422,8 +456,24 @@ mod tests {
     }
 
     #[test]
+    fn fast_pool_respects_cpu_and_absolute_limits() {
+        assert_eq!(fast_prepare_workers(None, 64), 24);
+        assert_eq!(fast_prepare_workers(Some(1000), 8), 8);
+        assert_eq!(fast_prepare_workers(Some(0), 0), 1);
+        assert_eq!(fast_prepare_workers(Some(3), 8), 3);
+    }
+
+    #[test]
+    fn missing_scan_path_is_reported() {
+        let dir = std::env::temp_dir().join(format!("kovak-missing-{}-{}", std::process::id(), std::time::UNIX_EPOCH.elapsed().unwrap().as_nanos()));
+        let (count, _, unreadable) = scan(&[dir], |_, _| unreachable!(), |_, _| {}).unwrap();
+        assert_eq!((count, unreadable), (0, 1));
+    }
+
+    #[test]
     fn empty_scan_ends_immediately() {
-        let (count, _) = scan(&[], |_, _| unreachable!(), |_, _| unreachable!()).unwrap();
+        let (count, _, unreadable) = scan(&[], |_, _| unreachable!(), |_, _| unreachable!()).unwrap();
         assert_eq!(count, 0);
+        assert_eq!(unreadable, 0);
     }
 }

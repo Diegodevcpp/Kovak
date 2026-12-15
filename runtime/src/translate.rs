@@ -924,12 +924,6 @@ mod discovery;
 mod prepare;
 pub use prepare::{PrepareMode, prepare_shaders};
 
-fn input_files(paths: &[PathBuf]) -> impl Iterator<Item = walkdir::DirEntry> {
-    paths.iter().flat_map(walkdir::WalkDir::new).filter_map(Result::ok).filter(|entry| {
-        entry.file_type().is_file() && entry.metadata().is_ok_and(|m| m.len() <= MAX_FILE)
-    })
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;

@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- Integrated contributor fixes for paired-build rollback validation, persistent save-failure status, unreadable shader input and failed-pipeline summaries, bounded Fast preparation workers, post-exit log draining, translations, and regression coverage.
 - Wake upload allocators when reusable heap space returns, including while another thread remains inside heap creation. Generation checks prevent lost notifications; pool checks and driver calls run outside the refill mutex.
 - Batch pending texture-retirement credits by submission/frame, maintain exact running totals, and expire ordered prefixes instead of rescanning every texture each frame. Out-of-order timestamps use an exact filtering fallback.
 - Replaced duplicate pipeline queue entries with keyed FIFO lanes, constant-time promotion/bumping via validated slot hints, and immediate removal after inline claims. Priority tiers and shader-conflict lookahead remain in effect.

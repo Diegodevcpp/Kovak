@@ -46,9 +46,7 @@ pub(super) fn unpack(archive_file: File, rollback: Option<&str>) -> Result<Packa
             rel.display()
         );
         remaining -= bytes.len() as u64;
-        if rel == Path::new("kovak.exe")
-            || rel == Path::new("kovak.exe")
-            || rel == Path::new("kovak-launcher.exe")
+        if rel == Path::new("kovak.exe") || rel == Path::new("kovak-launcher.exe")
         {
             ensure!(
                 !bytes.is_empty(),
@@ -67,35 +65,28 @@ pub(super) fn unpack(archive_file: File, rollback: Option<&str>) -> Result<Packa
     }
 
     ensure!(
-        installed_kovak_exe
-            || entries
-                .iter()
-                .any(|(path, _)| path == Path::new("kovak.exe")),
+        installed_kovak_exe,
         "Downloaded release archive is missing the core executable"
     );
     ensure!(
-        !installed_kovak_exe || launcher_bytes.is_some(),
+        launcher_bytes.is_some(),
         "Downloaded Project Kovak release is missing kovak-launcher.exe"
     );
 
     // Replace kovak.exe first so if an external game process holds a lock we abort cleanly
     // before touching shader-replace/ or the launcher executable.
-    let core = if installed_kovak_exe {
-        "kovak.exe"
-    } else {
-        "kovak.exe"
-    };
+    let core = "kovak.exe";
     entries.sort_by_key(|(rel, _)| rel != Path::new(core));
 
     if let Some(tag) = rollback {
-        ensure!(
-            installed_kovak_exe && !paths.contains("kovak.exe"),
-            "This release predates paired Project Kovak builds"
-        );
         let launcher = launcher_bytes
             .as_deref()
             .context("Rollback requires a launcher")?;
-        history::verify_pair(tag, &entries[0].1, launcher)?;
+        let core = entries
+            .iter()
+            .find(|(path, _)| path == Path::new("kovak.exe"))
+            .context("Rollback requires a core executable")?;
+        history::verify_pair(tag, &core.1, launcher)?;
     }
     Ok(Package {
         entries,
@@ -580,6 +571,27 @@ mod tests {
             .unwrap();
         writer.write_all(b"legacy").unwrap();
         assert!(unpack(writer.finish().unwrap(), Some("v0.5.0")).is_err());
+    }
+
+    #[test]
+    fn rollback_validates_matching_build_and_version() {
+        let core = b"MZKOVAK-BUILD-ID:012345abcdef-20261215000000;";
+        let mut launcher = core.to_vec();
+        launcher.extend_from_slice(b"V\0S\0_\0V\0E\0R\0S\0I\0O\0N\0_\0I\0N\0F\0O\0\0\0\0\0");
+        for word in [0xfeef04bdu32, 0x10000, 0x10000, 0, 0x10000, 0] {
+            launcher.extend_from_slice(&word.to_le_bytes());
+        }
+        let archive = |core: &[u8], launcher: &[u8]| {
+            let mut writer = zip::ZipWriter::new(tempfile::tempfile().unwrap());
+            for (name, bytes) in [("kovak-launcher.exe", launcher), ("kovak.exe", core)] {
+                writer.start_file(name, zip::write::SimpleFileOptions::default()).unwrap();
+                writer.write_all(bytes).unwrap();
+            }
+            writer.finish().unwrap()
+        };
+        assert!(unpack(archive(core, &launcher), Some("v1.0.0")).is_ok());
+        assert!(unpack(archive(core, &launcher), Some("v0.9.0")).is_err());
+        assert!(unpack(archive(b"MZKOVAK-BUILD-ID:112345abcdef-20261215000000;", &launcher), Some("v1.0.0")).is_err());
     }
 
     #[cfg(windows)]

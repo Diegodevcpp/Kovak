@@ -936,7 +936,11 @@ impl Runner {
                     exited_at = Some(Instant::now());
                 }
             }
-            if exited_at.is_some_and(|time| time.elapsed() > Duration::from_secs(1)) {
+            // Keep draining queued output after exit, but do not wait indefinitely
+            // for a descendant that inherited the pipe handles. EOF remains the
+            // normal completion path. Make any forced truncation explicit.
+            if !disconnected && exited_at.is_some_and(|time| time.elapsed() >= Duration::from_secs(5)) {
+                output.note("Runtime log collection truncated: output streams did not close within 5 seconds after exit.");
                 break;
             }
             if disconnected && exit.is_none() {

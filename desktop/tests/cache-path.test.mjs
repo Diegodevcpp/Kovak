@@ -41,7 +41,7 @@ function fixture() {
     started: [], starting: false, runtimeBusy: false, modsBusy: false, telemetry: {},
     resetLiveMetrics() {}, isBusyProcess: () => state.starting, flushPendingWrites: () => state.configQueue,
     cacheWrite: undefined, structuredClone, configQueue: Promise.resolve(), savingCount: 0,
-    updateSyncPill() {}, flashSaved() {}, reportSaveFailure(error) { state.notice = error },
+    saveFailures: new Set(), updateSyncPill() {}, flashSaved() {}, reportSaveFailure(error) { state.notice = error },
     open: () => state.pick,
     invoke(command, { key, path, config }) {
       if (command === 'start_process') { state.started.push(config.paths.cacheDir); return }
