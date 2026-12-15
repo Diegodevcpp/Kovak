@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- Replaced duplicate pipeline queue entries with keyed FIFO lanes, constant-time promotion/bumping via validated slot hints, and immediate removal after inline claims. Priority tiers and shader-conflict lookahead remain in effect.
+- Added a bounded decoded-shader RAM cache with per-key load sharing, LRU eviction, failure retry, panic wakeups, and RAM/commit-pressure hysteresis. `KOVAK_SHADER_MEMORY_MB=0` disables it.
+- Shared immutable DXIL directly during post-warmup pipeline reloads instead of rebuilding owned shader snapshots and copying the code again.
+- Added randomized scheduler and LRU oracles, threaded invalidation/failure tests, disk-cache integration regressions, and CPU/I/O comparisons. The indexed queue trades additional metadata and cold CPU overhead for bounded unique references; see `docs/runtime-reuse.md`.
 - Replaced the GPU buffer heap free-range trees with compact 64 KiB page bitmaps. Allocation and retirement update metadata in place, with identical fullest-heap and lowest-address placement decisions.
 - Skip heaps that cannot improve the current allocation candidate, stop at an exact fill, and stop speculative upload-capacity scans once enough contiguous space is found.
 - Added exhaustive and randomized allocator comparisons, a reproducible CPU benchmark, and an opt-in physical Radeon placed-buffer copy/lifetime test. CPU allocator timings do not establish gameplay FPS gains.

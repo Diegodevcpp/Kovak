@@ -24,6 +24,11 @@ use kovak_shader::emit::{HostShader, StaticSampler, Strips, UserData};
 use kovak_shader::resource::RootIndexedView;
 use kovak_shader::{HwStage, RootType};
 
+mod memory;
+
+#[cfg(test)]
+mod reuse_tests;
+
 static CACHE: OnceLock<Cache> = OnceLock::new();
 static HITS: AtomicU64 = AtomicU64::new(0);
 static MISSES: AtomicU64 = AtomicU64::new(0);
@@ -273,6 +278,25 @@ fn translation(
     id: &'static str,
     translate: impl Fn(&[u8]) -> Result<HostShader, String> + Send + Sync,
 ) -> Result<HostShader, String> {
+    translation_shared(container, id, translate).map(|shader| shader.snapshot())
+}
+
+/// Pipeline reloads borrow immutable code directly, avoiding the owned
+/// HostShader snapshot and its large Vec-to-Arc copy after warmup shedding.
+pub(crate) fn host_dxil(container: &[u8], quad: bool) -> Result<std::sync::Arc<[u8]>, String> {
+    let shader = if quad {
+        translation_shared(container, "shader-quad-mask.dxil", |c| kovak_shader::emit::translate_quad_masked(c).map_err(|e| e.to_string()))
+    } else {
+        translation_shared(container, "shader.dxil", |c| kovak_shader::emit::translate(c).map_err(|e| e.to_string()))
+    }?;
+    Ok(shader.code())
+}
+
+fn translation_shared(
+    container: &[u8],
+    id: &'static str,
+    translate: impl Fn(&[u8]) -> Result<HostShader, String> + Send + Sync,
+) -> Result<std::sync::Arc<memory::Stored>, String> {
     // The screen effects left out of this program ([`postfx_strips`]): set around the
     // translation itself, so every way to it (a cache miss, the retry of an entry that does
     // not read back, no cache) on whatever thread asks for it (a pipeline worker, the prewarm
@@ -281,7 +305,7 @@ fn translation(
     let strips = postfx_strips(container);
     let translate = |c: &[u8]| kovak_shader::emit::with_postfx_strips(strips, || translate(c));
     let out = match CACHE.get() {
-        Some(cache) => cached(
+        Some(cache) => cached_shared(
             cache,
             id,
             build(),
@@ -290,8 +314,9 @@ fn translation(
             &postfx_key(kovak_shader::emit::rules_for(container), strips),
             container,
             translate,
+            Some(memory::cache()),
         ),
-        None => translate(container),
+        None => translate(container).map(memory::Stored::new).map(std::sync::Arc::new),
     };
     if strips.any() {
         stripped(container, id, strips, &out);
@@ -421,7 +446,7 @@ fn postfx_key(rules: [u8; 32], strips: Strips) -> [u8; 32] {
 
 /// Says that a program was given out with screen effects left out: a warning when it does not
 /// translate without them.
-fn stripped(container: &[u8], id: &'static str, strips: Strips, out: &Result<HostShader, String>) {
+fn stripped<T>(container: &[u8], id: &'static str, strips: Strips, out: &Result<T, String>) {
     let hash = blake3::hash(container).to_hex();
     let hash = &hash[..16];
     match out {
@@ -470,6 +495,7 @@ const KEYED: usize = 32 + 1 + 1 + 32;
 /// kept apart: every other translation is the same in both builds, which
 /// share them. `rules`: the digest of the rules by hash that apply to the
 /// container's program (`kovak_shader::emit::rules_for`).
+#[cfg(test)]
 fn cached(
     cache: &Cache,
     id: &'static str,
@@ -479,23 +505,54 @@ fn cached(
     rules: &[u8; 32],
     container: &[u8],
     translate: impl Fn(&[u8]) -> Result<HostShader, String> + Send + Sync,
+    memo: Option<&kovak_pipeline::memo::Memo<kovak_pipeline::CacheKey, memory::Stored>>,
 ) -> Result<HostShader, String> {
+    cached_shared(cache, id, build, wave32, diagnostics, rules, container, translate, memo).map(|shader| shader.snapshot())
+}
+
+fn cached_shared(
+    cache: &Cache,
+    id: &'static str,
+    build: &[u8; 32],
+    wave32: bool,
+    diagnostics: bool,
+    rules: &[u8; 32],
+    container: &[u8],
+    translate: impl Fn(&[u8]) -> Result<HostShader, String> + Send + Sync,
+    memo: Option<&kovak_pipeline::memo::Memo<kovak_pipeline::CacheKey, memory::Stored>>,
+) -> Result<std::sync::Arc<memory::Stored>, String> {
     let input = [&build[..], &[u8::from(wave32)], &[u8::from(diagnostics)], &rules[..], container].concat();
     debug_assert_eq!(input.len(), KEYED + container.len());
     let converter = Translate {
         id,
         translate,
     };
-    let (shader, conversion) = cache.read_or_convert(&converter, &input, decode)
-        .map_err(|error| format!("{error:#}"))?;
-    let (counter, what) = if conversion.cached {
-        (&HITS, "from the verified cache")
-    } else {
-        (&MISSES, "translated and cached")
+    let loaded = AtomicBool::new(false);
+    let load = || {
+        let (shader, conversion) = cache.read_or_convert(&converter, &input, decode)
+            .map_err(|error| format!("{error:#}"))?;
+        let (counter, what) = if conversion.cached {
+            (&HITS, "from the verified disk cache")
+        } else {
+            (&MISSES, "translated and cached")
+        };
+        counter.fetch_add(1, Ordering::Relaxed);
+        loaded.store(true, Ordering::Relaxed);
+        tracing::trace!(path = %conversion.path.display(), "shader cache: {what}");
+        let shader = memory::Stored::new(shader);
+        let cost = shader.cost();
+        Ok((shader, cost))
     };
-    counter.fetch_add(1, Ordering::Relaxed);
-    tracing::trace!(path = %conversion.path.display(), "shader cache: {what}");
-    Ok(shader)
+    match memo {
+        Some(memo) => {
+            let key = kovak_pipeline::CacheKey::new(&converter, &input);
+            memo.get_or_load(key, load).map(|shader| {
+                if !loaded.load(Ordering::Relaxed) { HITS.fetch_add(1, Ordering::Relaxed); }
+                shader
+            })
+        }
+        None => load().map(|(shader, _)| std::sync::Arc::new(shader)),
+    }
 }
 const MAGIC: &[u8; 4] = b"KSH2";
 const STAGES: [HwStage; 8] = [
@@ -733,7 +790,7 @@ mod tests {
 
     use super::*;
 
-    fn fixture() -> HostShader {
+    pub(super) fn fixture() -> HostShader {
         HostShader {
             stage: HwStage::Cs,
             dxil: vec![1,2,3,4,5],

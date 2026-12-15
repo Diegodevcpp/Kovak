@@ -30,7 +30,7 @@ function Assert-PackageFailure([string]$Pattern) {
 try {
     [void][IO.Directory]::CreateDirectory((Split-Path -Parent $packager))
     Copy-Item -LiteralPath (Join-Path $PSScriptRoot '..\build-release.ps1') -Destination $packager
-    foreach ($file in @('LICENSE', 'README.md', 'CREDITS.md', 'docs/runtime.md', 'docs/launch-profiles.md', 'docs/benchmarking.md', 'docs/amd.md', 'kovak.env.example',
+    foreach ($file in @('LICENSE', 'README.md', 'CREDITS.md', 'docs/runtime.md', 'docs/launch-profiles.md', 'docs/benchmarking.md', 'docs/amd.md', 'docs/runtime-reuse.md', 'kovak.env.example',
         'scripts/get-runtimes.ps1', 'engine/viewport/CREDITS.txt',
         'engine/renderer/d3d12ma/LICENSE.txt', 'engine/renderer/d3d12ma/NOTICES.txt')) {
         Set-FixtureFile $file 'fixture'
@@ -124,7 +124,7 @@ try {
     if ($sums -ne "$((Get-FileHash -LiteralPath $zip).Hash)  kovak-win64.zip") { throw 'Incorrect sums.' }
     $archive = [IO.Compression.ZipFile]::OpenRead($zip)
     try {
-        foreach ($name in 'CREDITS.md', 'docs/runtime.md', 'docs/launch-profiles.md', 'docs/benchmarking.md', 'docs/amd.md', 'kovak.env.example') {
+        foreach ($name in 'CREDITS.md', 'docs/runtime.md', 'docs/launch-profiles.md', 'docs/benchmarking.md', 'docs/amd.md', 'docs/runtime-reuse.md', 'kovak.env.example') {
             if (-not $archive.GetEntry($name)) { throw "Missing packaged documentation: $name" }
         }
         $scripts = @($archive.Entries.FullName -like 'linux/*')

@@ -32,7 +32,12 @@
 mod inflight;
 use inflight::StageClaims;
 
-use std::collections::{HashMap, HashSet, VecDeque};
+#[cfg(test)]
+#[path = "make/queue_tests.rs"]
+mod queue_tests;
+
+use std::collections::{HashMap, HashSet};
+use kovak_core::keyed_queue::KeyedQueue;
 use std::sync::atomic::{AtomicBool, AtomicU8, AtomicU64, AtomicUsize, Ordering};
 use std::sync::{Arc, Condvar, Mutex, OnceLock};
 use std::time::{Duration, Instant};
@@ -284,6 +289,7 @@ pub(crate) struct Pending {
     shaders: Vec<Arc<Shader>>,
     pub(crate) graphics: Option<Arc<GraphicsState>>,
     queue_state: AtomicU8,
+    queue_hint: AtomicUsize,
     /// Startup preload tier ([`TIER_NONE`]..=[`TIER_NO_DEPTH_OTHER`]).
     preload_tier: AtomicU8,
     made: OnceLock<Option<HostPipeline>>,
@@ -338,6 +344,7 @@ impl Pending {
             shaders,
             graphics,
             queue_state: AtomicU8::new(NOT_QUEUED),
+            queue_hint: AtomicUsize::new(usize::MAX),
             preload_tier: AtomicU8::new(tier),
             made: OnceLock::new(),
             key,
@@ -357,6 +364,7 @@ impl Pending {
             shaders: base.shaders.clone(),
             graphics: None,
             queue_state: AtomicU8::new(NOT_QUEUED),
+            queue_hint: AtomicUsize::new(usize::MAX),
             preload_tier: AtomicU8::new(TIER_NONE),
             made: OnceLock::new(),
             key: quad_key(&base.key),
@@ -1173,7 +1181,7 @@ fn bump(p: &Arc<Pending>) {
     let mut queue = QUEUE.lock().unwrap_or_else(|e| e.into_inner());
     if p.queue_state.load(Ordering::Relaxed) == REQUESTED {
         // The entry further back is passed over once a worker has taken it.
-        queue.requested.push_front(p.clone());
+        queue.bump(p);
     }
 }
 
@@ -1197,13 +1205,11 @@ fn bump(p: &Arc<Pending>) {
 /// and no worker has taken it ([`Queue::pop`] passes it over then); whether
 /// it did.
 fn claim(p: &Pending) -> bool {
-    let _queue = QUEUE.lock().unwrap_or_else(|e| e.into_inner());
-    let state = p.queue_state.load(Ordering::Relaxed);
-    if state != QUEUED && state != REQUESTED {
-        return false;
-    }
-    p.queue_state.store(MAKING, Ordering::Relaxed);
-    true
+    let mut queue = QUEUE.lock().unwrap_or_else(|e| e.into_inner());
+    let (claimed, retired) = queue.claim_here(p);
+    drop(queue);
+    drop(retired);
+    claimed
 }
 
 /// Makes `p` on this thread ([`claim`]ed): counted as a worker counts it,
@@ -1726,19 +1732,18 @@ const MAKING: u8 = 3;
 /// run to more than 64 in the world's load.
 const GRAPHICS_SCAN: usize = 256;
 
+const LANE_REQUESTED: usize = 0;
+const LANE_COMPUTE: usize = 1;
+const LANE_DRAWN: usize = 2;
+const LANE_SHADOW: usize = 3;
+const LANE_OTHER: usize = 4;
+const LANE_GEOMETRY: usize = 5;
+
+fn pending_key(p: &Pending) -> usize { p as *const Pending as usize }
+
 struct Queue {
-    /// Compute pipelines, made ahead of the graphics variants: the slowest
-    /// to make start with every worker free, not as the last few.
-    compute_queued: VecDeque<Arc<Pending>>,
-    /// Previously drawn, bake, and cull graphics pipelines (highest graphics
-    /// preload priority).
-    preload_drawn: VecDeque<Arc<Pending>>,
-    /// Depth-only shadow casters (`graphics_no_depth`, `rts == 0`).
-    preload_shadows: VecDeque<Arc<Pending>>,
-    /// Remaining non-depth-tested graphics pipelines (`graphics_no_depth`).
-    preload_other: VecDeque<Arc<Pending>>,
-    queued: VecDeque<Arc<Pending>>,
-    requested: VecDeque<Arc<Pending>>,
+    // One strong reference per pipeline, even after repeated promotion or bumping.
+    work: KeyedQueue<usize, Arc<Pending>, 6>,
     /// Shaders whose first pipeline is still being made, and by which
     /// worker, until that worker pops again ([`Queue::done`]).
     compiling: StageClaims,
@@ -1748,15 +1753,21 @@ struct Queue {
 impl Queue {
     const fn new() -> Self {
         Self {
-            compute_queued: VecDeque::new(),
-            preload_drawn: VecDeque::new(),
-            preload_shadows: VecDeque::new(),
-            preload_other: VecDeque::new(),
-            queued: VecDeque::new(),
-            requested: VecDeque::new(),
+            work: KeyedQueue::new(),
             compiling: StageClaims::new(),
             bulk_limit: BulkLimit::Full,
         }
+    }
+
+    fn claim_here(&mut self, p: &Pending) -> (bool, Option<Arc<Pending>>) {
+        let state = p.queue_state.load(Ordering::Relaxed);
+        if state != QUEUED && state != REQUESTED { return (false, None) }
+        p.queue_state.store(MAKING, Ordering::Relaxed);
+        (true, self.work.remove(&pending_key(p)))
+    }
+
+    fn bump(&mut self, p: &Pending) -> bool {
+        self.work.move_with_hint(p.queue_hint.load(Ordering::Relaxed), &pending_key(p), LANE_REQUESTED, true)
     }
 
     /// Worker `worker` made what it popped last.
@@ -1767,9 +1778,7 @@ impl Queue {
     // Called under QUEUE immediately before claiming work, including
     // after a wakeup. No sleeping or driver work while holding this lock.
     fn pause_for_memory(&mut self, worker: usize, sample: impl FnOnce() -> Option<(u64, u64)>) -> bool {
-        if worker == 0 || (self.requested.is_empty() && self.compute_queued.is_empty()
-            && self.preload_drawn.is_empty() && self.preload_shadows.is_empty()
-            && self.preload_other.is_empty() && self.queued.is_empty())
+        if worker == 0 || self.work.is_empty()
         {
             return false;
         }
@@ -1803,17 +1812,18 @@ impl Queue {
             return None;
         }
         p.queue_state.store(priority, Ordering::Relaxed);
-        if priority == REQUESTED {
-            self.requested.push_back(p.clone());
-        } else if p.computes() {
-            self.compute_queued.push_back(p.clone());
-        } else {
-            match p.preload_tier() {
-                TIER_DRAWN => self.preload_drawn.push_back(p.clone()),
-                TIER_NO_DEPTH_SHADOW => self.preload_shadows.push_back(p.clone()),
-                TIER_NO_DEPTH_OTHER => self.preload_other.push_back(p.clone()),
-                _ => self.queued.push_back(p.clone()),
-            }
+        let lane = if priority == REQUESTED { LANE_REQUESTED }
+            else if p.computes() { LANE_COMPUTE }
+            else { match p.preload_tier() {
+                TIER_DRAWN => LANE_DRAWN,
+                TIER_NO_DEPTH_SHADOW => LANE_SHADOW,
+                TIER_NO_DEPTH_OTHER => LANE_OTHER,
+                _ => LANE_GEOMETRY,
+            }};
+        let key = pending_key(p);
+        if !self.work.move_with_hint(p.queue_hint.load(Ordering::Relaxed), &key, lane, false) {
+            self.work.push_back(lane, key, p.clone());
+            p.queue_hint.store(self.work.hint_for(&key).unwrap(), Ordering::Relaxed);
         }
         Some(prev == NOT_QUEUED)
     }
@@ -1832,63 +1842,50 @@ impl Queue {
         p.queue_state.store(MAKING, Ordering::Relaxed);
     }
 
+    fn pop_lane(&mut self, lane: usize, state: u8) -> Option<Arc<Pending>> {
+        while let Some((_, p)) = self.work.pop_front(lane) {
+            if p.queue_state.load(Ordering::Relaxed) == state { return Some(p) }
+        }
+        None
+    }
+
     fn pop_requested(&mut self, worker: usize) -> Option<Arc<Pending>> {
         self.done(worker);
-        let p = std::iter::from_fn(|| self.requested.pop_front())
-            .find(|p| p.queue_state.load(Ordering::Relaxed) == REQUESTED)?;
+        let p = self.pop_lane(LANE_REQUESTED, REQUESTED)?;
         self.begin(worker, &p);
         Some(p)
     }
 
     fn pop(&mut self, worker: usize) -> Option<Arc<Pending>> {
         self.done(worker);
-        // A requested entry can have been claimed by a title thread ([`claim`]).
-        let requested = std::iter::from_fn(|| self.requested.pop_front())
-            .find(|p| p.queue_state.load(Ordering::Relaxed) == REQUESTED);
-        // Compute pipelines ahead of graphics preloads (drawn -> rts=0 shadows
-        // -> other graphics_no_depth -> async depth-tested geometry), using
-        // lookahead to avoid compiling the same brand-new shader on two workers.
-        let p = requested
-            .or_else(|| {
-                std::iter::from_fn(|| self.compute_queued.pop_front())
-                    .find(|p| p.queue_state.load(Ordering::Relaxed) == QUEUED)
-            })
-            .or_else(|| Self::pop_from_graphics(&mut self.preload_drawn, &self.compiling))
-            .or_else(|| Self::pop_from_graphics(&mut self.preload_shadows, &self.compiling))
-            .or_else(|| Self::pop_from_graphics(&mut self.preload_other, &self.compiling))
-            .or_else(|| Self::pop_from_graphics(&mut self.queued, &self.compiling))?;
+        let p = self.pop_lane(LANE_REQUESTED, REQUESTED)
+            .or_else(|| self.pop_lane(LANE_COMPUTE, QUEUED))
+            .or_else(|| self.pop_graphics(LANE_DRAWN))
+            .or_else(|| self.pop_graphics(LANE_SHADOW))
+            .or_else(|| self.pop_graphics(LANE_OTHER))
+            .or_else(|| self.pop_graphics(LANE_GEOMETRY))?;
         self.begin(worker, &p);
         Some(p)
     }
 
-    /// The first queued graphics pipeline in `lane` none of whose shaders
-    /// another worker is compiling for the first time, within [`GRAPHICS_SCAN`]
-    /// of the front; else the front one (upstream project#4434: -14% cold CPU).
-    fn pop_from_graphics(
-        lane: &mut VecDeque<Arc<Pending>>,
-        compiling: &StageClaims,
-    ) -> Option<Arc<Pending>> {
-        while lane.front().is_some_and(|p| p.queue_state.load(Ordering::Relaxed) != QUEUED) {
-            lane.pop_front();
+    // Preserve the 256-entry shader-conflict lookahead and lane order.
+    // Selecting a middle entry unlinks its slot without shifting any peers.
+    fn pop_graphics(&mut self, lane: usize) -> Option<Arc<Pending>> {
+        while self.work.front(lane).is_some_and(|(_, p)| p.queue_state.load(Ordering::Relaxed) != QUEUED) {
+            self.work.pop_front(lane);
         }
-        let at = if compiling.is_empty() {
-            0
-        } else if let Some(claims) = compiling.small() {
-            lane.iter().take(GRAPHICS_SCAN).position(|p| {
+        let front = *self.work.front(lane)?.0;
+        let claims = &self.compiling;
+        let selected = if claims.is_empty() { Some(front) }
+            else { self.work.find_key(lane, GRAPHICS_SCAN, |p| {
                 p.queue_state.load(Ordering::Relaxed) == QUEUED
-                    && !p.stage_keys().any(|(key, _)| claims.iter().any(|&(_, k)| k == key))
-            }).unwrap_or(0)
-        } else {
-            lane.iter()
-                .take(GRAPHICS_SCAN)
-                .position(|p| {
-                    p.queue_state.load(Ordering::Relaxed) == QUEUED
-                        && !p.stage_keys().any(|(k, _)| compiling.contains(k))
-                })
-                .unwrap_or(0)
-        };
-        lane.remove(at)
+                    && !p.stage_keys().any(|(key, _)| {
+                        claims.small().map_or_else(|| claims.contains(key), |small| small.iter().any(|&(_, k)| k == key))
+                    })
+            }) };
+        self.work.remove(&selected.unwrap_or(front))
     }
+
 }
 
 static QUEUE: Mutex<Queue> = Mutex::new(Queue::new());

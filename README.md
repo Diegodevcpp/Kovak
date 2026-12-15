@@ -46,6 +46,7 @@ Run `scripts/check.ps1` for the runtime and native launcher checks. Commit sourc
 - [Runtime profiles and custom launchers](docs/launch-profiles.md)
 - [Frame capture and benchmark comparison](docs/benchmarking.md)
 - [Radeon changes and testing](docs/amd.md)
+- [Pipeline scheduling and bounded shader reuse](docs/runtime-reuse.md)
 - [Runtime settings and command-line usage](docs/runtime.md)
 - [Linux setup](linux/README.md)
 - [Launcher development](desktop/README.md)

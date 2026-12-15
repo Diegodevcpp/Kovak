@@ -338,7 +338,7 @@ $subfolders = @{
     'linux' = '^((setup|run|common)\.sh|README\.md)$'
     'scripts' = '^get-runtimes\.ps1$'
     'licenses' = '^(D3D12MA-(LICENSE|NOTICES)|VI-Ultrawide-CREDITS)\.txt$'
-    'docs' = '^(runtime|launch-profiles|benchmarking|amd)\.md$'
+    'docs' = '^(runtime|launch-profiles|benchmarking|amd|runtime-reuse)\.md$'
     'shader-replace' = '^[0-9a-f]{16}\.(compute|pixel|vertex|mesh)\.(dxil|views|interface)$'
 }
 $copies = [ordered]@{
@@ -354,6 +354,7 @@ $copies = [ordered]@{
     'docs/launch-profiles.md' = 'docs\launch-profiles.md'
     'docs/benchmarking.md' = 'docs\benchmarking.md'
     'docs/amd.md' = 'docs\amd.md'
+    'docs/runtime-reuse.md' = 'docs\runtime-reuse.md'
     'kovak.env.example' = 'kovak.env.example'
     'scripts/get-runtimes.ps1' = 'scripts\get-runtimes.ps1'
     'licenses/D3D12MA-LICENSE.txt' = 'engine\renderer\d3d12ma\LICENSE.txt'

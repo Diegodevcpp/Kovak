@@ -117,13 +117,9 @@ fn shed_dxil_enabled() -> bool {
 }
 /// Reloads translated DXIL from the on-disk shader cache for `container`.
 fn reload_dxil(container: &[u8], quad: bool) -> Option<Arc<[u8]>> {
-    let reloaded = if quad {
-        crate::shader_cache::host_shader_quad_masked(container)
-    } else {
-        crate::shader_cache::host_shader(container)
-    };
+    let reloaded = crate::shader_cache::host_dxil(container, quad);
     match reloaded {
-        Ok(host) => Some(Arc::from(host.dxil)),
+        Ok(code) => Some(code),
         Err(e) => {
             tracing::warn!(error = %e, quad, "shader: shed DXIL could not be reloaded from shader cache");
             None
