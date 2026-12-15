@@ -218,6 +218,7 @@ dependencies = [
  "anyhow",
  "blake3",
  "clap",
+ "kovak-config",
  "kovak-core",
  "kovak-game",
  "kovak-gpu",
@@ -232,6 +233,10 @@ dependencies = [
  "tracing",
  "walkdir",
 ]
+
+[[package]]
+name = "kovak-config"
+version = "0.1.0"
 
 [[package]]
 name = "kovak-core"

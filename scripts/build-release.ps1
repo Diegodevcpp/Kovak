@@ -320,12 +320,12 @@ $stage = Join-Path $dist ('.release-' + [guid]::NewGuid().ToString('N') + '.part
 $payload = Join-Path $stage $package
 $backup = Join-Path $stage 'previous'
 
-$rootFiles = @('kovak.exe', 'kovak-launcher.exe', 'LICENSE', 'README.md', 'CHANGELOG.md', 'CREDITS.md')
+$rootFiles = @('kovak.exe', 'kovak-launcher.exe', 'LICENSE', 'README.md', 'CHANGELOG.md', 'CREDITS.md', 'kovak.env.example')
 $subfolders = @{
     'linux' = '^((setup|run|common)\.sh|README\.md)$'
     'scripts' = '^get-runtimes\.ps1$'
     'licenses' = '^(D3D12MA-(LICENSE|NOTICES)|VI-Ultrawide-CREDITS)\.txt$'
-    'docs' = '^runtime\.md$'
+    'docs' = '^(runtime|launch-profiles)\.md$'
     'shader-replace' = '^[0-9a-f]{16}\.(compute|pixel|vertex|mesh)\.(dxil|views|interface)$'
 }
 $copies = [ordered]@{
@@ -338,6 +338,8 @@ $copies = [ordered]@{
     'CHANGELOG.md' = 'CHANGELOG.md'
     'CREDITS.md' = 'CREDITS.md'
     'docs/runtime.md' = 'docs\runtime.md'
+    'docs/launch-profiles.md' = 'docs\launch-profiles.md'
+    'kovak.env.example' = 'kovak.env.example'
     'scripts/get-runtimes.ps1' = 'scripts\get-runtimes.ps1'
     'licenses/D3D12MA-LICENSE.txt' = 'engine\renderer\d3d12ma\LICENSE.txt'
     'licenses/D3D12MA-NOTICES.txt' = 'engine\renderer\d3d12ma\NOTICES.txt'

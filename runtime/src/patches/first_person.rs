@@ -197,7 +197,7 @@ fn supported(hash: &str) -> bool {
 ///
 /// # Safety
 /// `base` is the mapped title image identified by `hash`, still idle.
-pub(super) unsafe fn install(hash: &str, base: usize) {
+pub(crate) unsafe fn install(hash: &str, base: usize) {
     if base == 0 || !supported(hash) {
         return;
     }

@@ -10,8 +10,9 @@
 //! a game update or a converter fix only redoes what changed.
 
 mod cache;
+mod jobs;
 
-pub use cache::{Cache, CacheKey};
+pub use cache::{Cache, CacheKey, Conversion};
 
 /// A deterministic transformation of one input into one output.
 pub trait Converter: Send + Sync {

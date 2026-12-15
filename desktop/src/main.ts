@@ -4,8 +4,8 @@ import { updateFrameMetrics } from './runtime/frameMetrics'
 import { renderMods, type ModChange, type ModList } from './views/mods'
 import { ShaderStats } from './runtime/shaderStats'
 import './styles/mods.css'
-import { invoke } from '@tauri-apps/api/core'
-import { listen } from '@tauri-apps/api/event'
+import { invoke, listen } from './platform/native'
+import { LogBook } from './domain/console'
 import { getCurrentWindow } from '@tauri-apps/api/window'
 import { open } from '@tauri-apps/plugin-dialog'
 import {
@@ -174,7 +174,7 @@ let pathStates: Record<keyof Paths, PathCheckState> = {
 }
 type NoticeAction = { label: string; action: string; primary?: boolean }
 let notice: { text: string; error: boolean; actions?: NoticeAction[] } | undefined
-let logLines: StoredLogLine[] = []
+const logBook = new LogBook(MAX_LOG_LINES)
 let logFilter: LogFilter = 'all'
 let autoScroll = true
 let search = ''
@@ -295,7 +295,7 @@ async function refreshMods(): Promise<void> {
   const root = config.paths.kovakExe
   const extra = config.paths.modsDir
   try {
-    const next = await invoke<ModList>('list_mods', { config })
+    const next = await invoke('list_mods', { config })
     if (id !== modsRequest || root !== config.paths.kovakExe || extra !== config.paths.modsDir) return
     mods = next
     if (tab === 'Mods') renderPane()
@@ -346,7 +346,7 @@ async function chooseModFolder(clear: boolean): Promise<void> {
   const old = config.paths.modsDir
   const selected = clear ? '' : await open({ directory: true, multiple: false, defaultPath: old || undefined })
   if (typeof selected !== 'string') return
-  config.paths.modsDir = selected ? await invoke<string>('check_mods_dir', { config, path: selected }) : ''
+  config.paths.modsDir = selected ? await invoke('check_mods_dir', { config, path: selected }) : ''
   try { await saveConfig('Extra mods folder') }
   catch (error) { config.paths.modsDir = old; throw error }
 }
@@ -608,7 +608,7 @@ function saveConfig(flashLabel?: string, cacheDir?: string): Promise<void> {
     // A previous cache edit may still be saving when this snapshot is taken.
     // Keep the shared path at its last successful value across unrelated writes.
     snapshot.paths.cacheDir = cacheDir ?? config.paths.cacheDir
-    await invoke<void>('save_config', { config: snapshot })
+    await invoke('save_config', { config: snapshot })
     if (cacheDir !== undefined) config.paths.cacheDir = cacheDir
   })
   configQueue = write
@@ -640,7 +640,7 @@ function flushSettingWrites(flashLabel?: string): Promise<void> {
   const request = ++settingsRequest
   updateSyncPill()
   const dataDir = config.paths.dataDir
-  const write = settingsQueue.then(() => invoke<Values>('save_settings', { dataDir, changes: batch }))
+  const write = settingsQueue.then(() => invoke('save_settings', { dataDir, changes: batch }))
   let failed = false
   settingsQueue = write
     .then(result => {
@@ -748,7 +748,7 @@ function getTopbarSubtitle(): string {
         : t('Signed runtimes & MFG-Unlocker')
     }
     case 'Console':
-      return t('{0} lines captured', logLines.length.toLocaleString(getLanguage()))
+      return t('{0} lines captured', logBook.size.toLocaleString(getLanguage()))
   }
 }
 
@@ -1761,7 +1761,7 @@ async function refreshBindings(notify = false): Promise<void> {
   try {
     await bindingsQueue
     if (revision !== bindingsRevision) return
-    const payload = await invoke<BindingsPayload>('load_bindings', {
+    const payload = await invoke('load_bindings', {
       bindingsPath: config.paths.bindings,
       gameDir: config.paths.gameDir,
     })
@@ -1799,8 +1799,8 @@ function persistBindings(label = t('Saved'), reset = false): Promise<void> {
   updateSyncPill()
   bindingsQueue = bindingsQueue.then(async () => {
     const payload = reset
-      ? await invoke<BindingsPayload>('reset_bindings', paths)
-      : await invoke<BindingsPayload>('save_bindings', { ...paths, bindings: snapshot })
+      ? await invoke('reset_bindings', paths)
+      : await invoke('save_bindings', { ...paths, bindings: snapshot! })
     if (revision !== bindingsRevision) return
     applyBindings(payload)
     if (!config.paths.bindings && payload.path) {
@@ -2569,20 +2569,9 @@ function drawRuntimeProgress(): void {
 
 /* Console */
 
-function filteredLogs(): StoredLogLine[] {
-  if (logFilter === 'all') return logLines
-  return logLines.filter(line => line.category === logFilter)
-}
+function filteredLogs(): StoredLogLine[] { return logBook.filtered(logFilter) }
 
-function logFilterCounts(): { all: number; game: number; shaders: number } {
-  let game = 0
-  let shaders = 0
-  for (const line of logLines) {
-    if (line.category === 'shaders') shaders++
-    else game++
-  }
-  return { all: logLines.length, game, shaders }
-}
+function logFilterCounts(): { all: number; game: number; shaders: number } { return logBook.counts() }
 
 function formatPlainLog(line: StoredLogLine): string {
   return `[${line.timestamp}] [${line.source}] ${line.text}\n`
@@ -2858,7 +2847,7 @@ function renderPane(): void {
       break
     case 'Console':
       pane.innerHTML = renderConsole()
-      appendConsoleLines(logLines, true)
+      appendConsoleLines(logBook.snapshot(), true)
       wireConsoleScroll()
       break
   }
@@ -2900,7 +2889,7 @@ async function refreshReady(): Promise<void> {
   const snapshot = allKeys.map(k => config.paths[k])
 
   const results = await Promise.allSettled(
-    allKeys.map((key, i) => invoke<void>('check_path', { key, path: snapshot[i] })),
+    allKeys.map((key, i) => invoke('check_path', { key, path: snapshot[i] })),
   )
 
   if (allKeys.some((k, i) => config.paths[k] !== snapshot[i])) return
@@ -2956,7 +2945,7 @@ async function refreshSettings(report = false): Promise<void> {
   if (savingCount > 0 || Object.keys(pendingSettingWrites).length > 0 || !config.paths.dataDir) return
   const request = ++settingsRequest
   try {
-    const snapshot = await invoke<Values>('load_settings', { dataDir: config.paths.dataDir })
+    const snapshot = await invoke('load_settings', { dataDir: config.paths.dataDir })
     if (request !== settingsRequest) return
     const changed = JSON.stringify(snapshot) !== JSON.stringify(values)
     values = snapshot
@@ -3012,7 +3001,7 @@ async function savePath(key: keyof Paths | 'mfgUnlocker', value: string, edit?: 
   }
   let saved = false
   try {
-    await invoke<void>('check_path', { key, path: value })
+    await invoke('check_path', { key, path: value })
     if (revision === updateRevision && (key === 'dataDir' || key === 'bindings' || key === 'gameDir')) {
       await flushPendingWrites()
     }
@@ -3120,7 +3109,7 @@ async function launchProcess(kind: ProcessKind): Promise<void> {
     await flushPendingWrites()
     if (needsCache && edit !== cacheEdit) return
     if (revision !== updateRevision || updateInstalling || !pathsReady(kind, pathStates)) return
-    await invoke<void>('start_process', { config, kind, changes: {} })
+    await invoke('start_process', { config, kind, changes: {} })
   } catch (error) {
     telemetry.startedAt = null
     setNotice(error, true)
@@ -3135,7 +3124,7 @@ async function stopProcess(): Promise<void> {
   stopping = true
   updateChrome()
   try {
-    await invoke<void>('stop_process')
+    await invoke('stop_process')
   } catch (error) {
     stopping = false
     setNotice(error, true)
@@ -3148,7 +3137,7 @@ async function refreshRuntimes(rerender = true): Promise<void> {
   runtimeLoading = true
   if (rerender && tab === 'Runtimes') renderPane()
   try {
-    const next = await invoke<Package[]>('runtime_status', { kovakExe: config.paths.kovakExe })
+    const next = await invoke('runtime_status', { kovakExe: config.paths.kovakExe })
     if (request === runtimeRequest) {
       packages = next
       runtimesChecked = true
@@ -3187,7 +3176,7 @@ async function installRuntimeIds(ids: string[]): Promise<void> {
       runtimeProgress = { id, message: t('Installing {0}…', id), bytes: 0, total: null }
       updateChrome()
       drawRuntimeProgress()
-      packages = await invoke<Package[]>('install_runtimes', { kovakExe, id })
+      packages = await invoke('install_runtimes', { kovakExe, id })
     }
     runtimesChecked = true
     setNotice(t('Runtime installation complete.'))
@@ -3218,6 +3207,7 @@ async function runRuntimeAction(act: string, id?: string): Promise<void> {
   }
   let files: string[] = []
   if (act === 'import') {
+    if (!id) return
     const selection = await open({
       title: t('Import runtime files'),
       multiple: true,
@@ -3244,8 +3234,8 @@ async function runRuntimeAction(act: string, id?: string): Promise<void> {
     const kovakExe = config.paths.kovakExe
     packages =
       act === 'import'
-        ? await invoke<Package[]>('import_runtime', { kovakExe, id, files })
-        : await invoke<Package[]>('install_runtimes', { kovakExe, id: act })
+        ? await invoke('import_runtime', { kovakExe, id: id!, files })
+        : await invoke('install_runtimes', { kovakExe, id: act })
     runtimesChecked = true
     setNotice(act === 'import' ? t('Verified and imported runtime files.') : t('Runtime installation complete.'))
   } catch (error) {
@@ -3433,7 +3423,7 @@ async function refreshSaveSources(): Promise<void> {
   const dataDir = config.paths.dataDir
   if (!dataDir) return
   try {
-    const sources = await invoke<(SaveSource & { chosen: boolean })[]>('find_saves', { dataDir, extra: savesExtra })
+    const sources = await invoke('find_saves', { dataDir, extra: savesExtra })
     if (request !== saveSourcesRequest) return
     saveSources = sources
     if (savesExtra && !sources.some(src => src.chosen)) {
@@ -3457,7 +3447,7 @@ async function refreshPcChecks(): Promise<void> {
   setupLoading = true
   if (tab === 'Setup') renderPane()
   try {
-    setupChecks = await invoke<SetupCheck[]>('pc_checks', {
+    setupChecks = await invoke('pc_checks', {
       config,
       console: config.launch.console,
       texture: settingValue('texture_detail'),
@@ -3497,9 +3487,9 @@ async function applySetupFix(id: string): Promise<boolean> {
       }
       setupResults[id] = t('Recommended settings applied.')
     } else if (id === 'driver') {
-      await invoke<void>('open_link', { name: 'nvidia-driver' })
+      await invoke('open_link', { name: 'nvidia-driver' })
     } else {
-      setupResults[id] = await invoke<string>('pc_fix', { config, id })
+      setupResults[id] = await invoke('pc_fix', { config, id })
     }
     return true
   } catch (error) {
@@ -3680,7 +3670,8 @@ async function runAction(name: string, triggerBtn?: HTMLButtonElement): Promise<
       await refreshMods()
       break
     case 'mods-open':
-      await invoke('open_mods_folder', { config, kind: triggerBtn?.dataset.folder })
+      if (!triggerBtn?.dataset.folder) return
+      await invoke('open_mods_folder', { config, kind: triggerBtn.dataset.folder })
       break
     case 'mods-clear':
     case 'mods-browse':
@@ -3815,7 +3806,7 @@ async function runAction(name: string, triggerBtn?: HTMLButtonElement): Promise<
       break
     }
     case 'clear-logs':
-      logLines = []
+      logBook.clear()
       updateConsoleFilterCounts()
       appendConsoleLines([], true)
       setNotice()
@@ -3837,14 +3828,14 @@ async function runAction(name: string, triggerBtn?: HTMLButtonElement): Promise<
         if (cacheEdit || revision !== updateRevision || updateInstalling) return
       }
       if (triggerBtn?.isConnected === false) return
-      await invoke<void>('open_cache', { path: config.paths.cacheDir })
+      await invoke('open_cache', { path: config.paths.cacheDir })
       break
     }
     case 'open-logs':
-      await invoke<void>('open_logs')
+      await invoke('open_logs')
       break
     case 'open-link':
-      await invoke<void>('open_link', { name: triggerBtn?.dataset.link ?? '' })
+      await invoke('open_link', { name: triggerBtn?.dataset.link ?? '' })
       break
     case 'setup-recheck':
       setupResults = {}
@@ -3895,7 +3886,7 @@ async function runAction(name: string, triggerBtn?: HTMLButtonElement): Promise<
       setupBusy = 'saves'
       renderPane()
       try {
-        setupResults[resultKey] = await invoke<string>('import_saves', { source, dataDir })
+        setupResults[resultKey] = await invoke('import_saves', { source, dataDir })
       } catch (error) {
         setupResults[resultKey] = String(error)
       } finally {
@@ -4023,7 +4014,7 @@ async function checkForUpdates(manual: boolean): Promise<void> {
   updateChecking = true
   drawUpdateUi()
   try {
-    const info = await invoke<UpdateInfo>('check_update')
+    const info = await invoke('check_update')
     updateInfo = info
     if (info.updateAvailable) {
       updateDismissed = false
@@ -4068,7 +4059,7 @@ async function showPreviousVersions(): Promise<void> {
   app.append(dialog)
   dialog.showModal()
   try {
-    const versions = await invoke<UpdateInfo[]>('previous_releases')
+    const versions = await invoke('previous_releases')
     if (!dialog.open) return
     if (!versions.length) {
       status.textContent = t('No older versions available.')
@@ -4121,7 +4112,7 @@ async function installUpdate(version?: string): Promise<void> {
   updateChrome()
   try {
     await flushPendingWrites()
-    await invoke<UpdateInfo>('install_update', { kovakExe: config.paths.kovakExe, version: version ?? null })
+    await invoke('install_update', { kovakExe: config.paths.kovakExe, version: version ?? null })
   } catch (error) {
     setUpdateEditingLocked(false)
     updateProgress = undefined
@@ -4250,7 +4241,7 @@ function wireEvents(): void {
           b.setAttribute('aria-checked', String(selected))
           b.tabIndex = selected ? 0 : -1
         }
-        appendConsoleLines(logLines, true)
+        appendConsoleLines(logBook.snapshot(), true)
       } else if (button.dataset.preset) {
         const nextPreset = button.dataset.preset as PresetId
         config.theme = buildThemeForPreset(nextPreset)
@@ -4567,14 +4558,14 @@ async function changeLanguage(value: string): Promise<void> {
 }
 
 async function main(): Promise<void> {
-  boot = await invoke<Bootstrap>('bootstrap')
+  boot = await invoke('bootstrap')
   config = boot.config
   await setLanguage(config.language, boot.systemLanguage).catch(() => setLanguage('en', null))
   mountShell()
   definitions = new Map(boot.definitions.map(def => [def.key, def]))
 
   await Promise.all([
-    listen<ProcessStatus>('process-status', ({ payload }) => {
+    listen('process-status', ({ payload }) => {
       const wasActive = !!process?.active
       process = payload
       if (tab === 'Mods' && wasActive !== process.active) renderPane()
@@ -4593,33 +4584,18 @@ async function main(): Promise<void> {
       }
       updateChrome()
     }),
-    listen<LogLine[]>('process-log', ({ payload }) => {
-      const ts = formatTimestamp()
-      const currentKind = process?.kind
-      const stamped: StoredLogLine[] = payload.map(line => {
-        ingestLogMetrics(line)
-        const looksShader =
-          currentKind === 'shaders' ||
-          /^(?:PROGRESS |programs\s+\d+|containers\s+\d+|DXIL\s+|replaced\s+\d+)/i.test(line.text.trim())
-        return {
-          ...line,
-          category: looksShader ? 'shaders' : 'game',
-          timestamp: ts,
-        }
-      })
-      logLines.push(...stamped)
-      if (logLines.length > MAX_LOG_LINES) {
-        logLines.splice(0, logLines.length - MAX_LOG_LINES)
-      }
+    listen('process-log', ({ payload }) => {
+      for (const line of payload) ingestLogMetrics(line)
+      const captured = logBook.capture(payload, process?.kind, formatTimestamp())
       updateConsoleFilterCounts()
-      if (tab === 'Console') appendConsoleLines(stamped)
+      if (tab === 'Console') appendConsoleLines(captured)
     }),
-    listen<RuntimeProgress>('runtime-progress', ({ payload }) => {
+    listen('runtime-progress', ({ payload }) => {
       runtimeProgress = payload
       updateTopbarLiveChip()
       if (tab === 'Runtimes') drawRuntimeProgress()
     }),
-    listen<UpdateProgress>('update-progress', ({ payload }) => {
+    listen('update-progress', ({ payload }) => {
       updateProgress = payload
       drawUpdateUi()
     }),
@@ -4650,7 +4626,7 @@ async function main(): Promise<void> {
   // Keep the Play checklist visible while recommendations load in the background.
   void refreshSetup()
 
-  void invoke<Hardware>('hardware_info')
+  void invoke('hardware_info')
     .then(result => {
       hardware = result
       if (tab === 'Play') {

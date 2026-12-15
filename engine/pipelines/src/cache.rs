@@ -1,5 +1,6 @@
 use std::io::Write;
 use std::path::{Path, PathBuf};
+use std::sync::Arc;
 
 use anyhow::{Context, Result};
 
@@ -28,6 +29,16 @@ impl CacheKey {
 #[derive(Debug, Clone)]
 pub struct Cache {
     root: PathBuf,
+    jobs: Arc<crate::jobs::Jobs>,
+}
+
+/// Conversion outcome used by callers that report cache work separately from
+/// newly produced output. A waiter for another worker's result is a cache hit.
+#[derive(Debug, Clone)]
+pub struct Conversion {
+    pub key: CacheKey,
+    pub path: PathBuf,
+    pub cached: bool,
 }
 
 impl Cache {
@@ -36,7 +47,7 @@ impl Cache {
         let root = root.into();
         kovak_core::ensure_outside_repo(&root)?;
         std::fs::create_dir_all(&root).with_context(|| format!("creating {}", root.display()))?;
-        Ok(Cache { root })
+        Ok(Cache { root, jobs: Arc::default() })
     }
 
     pub fn path_for(&self, key: &CacheKey) -> PathBuf {
@@ -46,6 +57,10 @@ impl Cache {
 
     /// Returns the cached output for `input`, converting it first if needed.
     pub fn get_or_convert(&self, converter: &dyn Converter, input: &[u8]) -> Result<PathBuf> {
+        self.convert(converter, input).map(|result| result.path)
+    }
+
+    pub fn convert(&self, converter: &dyn Converter, input: &[u8]) -> Result<Conversion> {
         let looking = kovak_tracy::zone!("cache: look up");
         let key = CacheKey::new(converter, input);
         let path = self.path_for(&key);
@@ -53,8 +68,11 @@ impl Cache {
         drop(looking);
         if found {
             tracing::trace!(converter = converter.id(), key = %key.to_hex(), "cache: hit");
-            return Ok(path);
+            return Ok(Conversion { key, path, cached: true });
         }
+        let job = self.jobs.acquire(key);
+        let _owner = job.lock().unwrap_or_else(|poisoned| poisoned.into_inner());
+        if path.is_file() { return Ok(Conversion { key, path, cached: true }); }
         let output = converter
             .convert(input)
             .with_context(|| format!("converter {} v{}", converter.id(), converter.version()))?;
@@ -69,12 +87,16 @@ impl Cache {
             .open(&tmp)?;
         let written = file.write_all(&output);
         drop(file);
-        let published = written.and_then(|()| std::fs::rename(&tmp, &path));
-        if published.is_err() {
-            let _ = std::fs::remove_file(&tmp);
-        }
+        let published = written.and_then(|()| {
+            std::fs::rename(&tmp, &path).or_else(|error| {
+                // Another cache handle/process may have published this exact
+                // deterministic key while this worker was converting it.
+                if path.is_file() { Ok(()) } else { Err(error) }
+            })
+        });
+        let _ = std::fs::remove_file(&tmp);
         published?;
-        Ok(path)
+        Ok(Conversion { key, path, cached: false })
     }
 }
 
@@ -267,6 +289,21 @@ mod tests {
             }
         });
         assert_eq!(files(&scratch.0).len(), 1);
+        assert_eq!(reverse.runs(), 1, "concurrent misses must share one conversion");
+    }
+
+    #[test]
+    fn cloned_handles_report_reused_results_without_running_the_converter() {
+        let scratch = Scratch::new("clones");
+        let cache = Cache::open(&scratch.0).unwrap();
+        let reverse = Reverse::new("reverse", 1);
+        let first = cache.convert(&reverse, b"sample").unwrap();
+        let reused = cache.clone().convert(&reverse, b"sample").unwrap();
+        assert!(!first.cached);
+        assert!(reused.cached);
+        assert_eq!(first.key, reused.key);
+        assert_eq!(first.path, reused.path);
+        assert_eq!(reverse.runs(), 1);
     }
 
     #[test]

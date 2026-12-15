@@ -41,5 +41,9 @@ diagnostics = []
 # NVIDIA's Aftermath (`aftermath.rs`): off in every build unless asked for.
 aftermath = []
 
+[[bench]]
+name = "descriptor_slots"
+harness = false
+
 [lints]
 workspace = true

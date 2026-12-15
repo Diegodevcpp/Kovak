@@ -385,7 +385,7 @@ export default {
   "Forward": "前进",
   "Found": "已找到",
   "Found automatically when placed beside the launcher": "将文件放在启动器旁即可自动识别",
-  "Found {0} foreign file(s) in shader-replace (Victory / ReVictory shader pack detected via .shader-pack-version). Foreign shader packs use a different layout and cause missing pipelines / a black 3D world.": "shader-replace 中发现 {0} 个外来文件。根据 .shader-pack-version 检测到 Victory / ReVictory 着色器包。其文件结构不同，会导致渲染管线缺失，游戏场景全黑。",
+  "Found {0} incompatible file(s) in shader-replace (.shader-pack-version detected). Mixed shader packs can cause missing pipelines or a black screen.": "在 shader-replace 中发现 {0} 个不兼容的文件（检测到 .shader-pack-version）。混用着色器包可能导致管线缺失或黑屏。",
   "Found {0} unrecognized extra file(s) in shader-replace. Clean them so only Project Kovak's shipped shaders remain.": "shader-replace 中发现 {0} 个无法识别的额外文件。请清理这些文件，只保留 Project Kovak 自带的着色器。",
   "Found {0} unrecognized file(s) in shader-replace ({1} foreign .dxil). Mixing shader packs can cause missing pipelines and a black screen.": "shader-replace 中发现 {0} 个未知文件（其中 {1} 个为外来 .dxil 文件）。混用着色器包可能导致渲染管线缺失和黑屏。",
   "Frame generation": "帧生成",

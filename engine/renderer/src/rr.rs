@@ -356,8 +356,8 @@ pub(crate) fn note_hit_distance(resource: usize) {
 
 /// Whether `KOVAK_RR_<name>` (or `DARNER_RR_<name>`) turns a part of the
 /// guides off: read once, as the environment is the launch's.
-fn turned_off(cell: &OnceLock<bool>, kovak: &str, darner: Option<&str>) -> bool {
-    *cell.get_or_init(|| env_flag(kovak).or_else(|| darner.and_then(env_flag)) == Some(false))
+fn turned_off(cell: &OnceLock<bool>, kovak: &str, legacy: Option<&str>) -> bool {
+    *cell.get_or_init(|| env_flag(kovak).or_else(|| legacy.and_then(env_flag)) == Some(false))
 }
 
 fn camera_off() -> bool {

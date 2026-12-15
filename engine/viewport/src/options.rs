@@ -2,7 +2,7 @@
 use crate::sys::dll_dir;
 
 const INI_NAME: &str = "uw-options.ini";
-const HEADER: &str = "// GTA VI ultrawide options for VIctory. Edit, save, then start the game again.
+const HEADER: &str = "// Project Kovak ultrawide options. Edit, save, then start the game again.
 // Anything left empty (or missing) is ignored: its effect is simply not applied.
 // This file is created once; updates only add options that are missing, they never change your values.
 ";
@@ -50,7 +50,7 @@ loading_art = fit
 "),
     ("disable_upscaling", "
 // Turn off upscaling so the game renders at full native resolution (sharper, heavier on the GPU):
-// full = disable all game and VIctory upscaling (FSR, DLSS, etc.; leaves external mods alone),
+// full = disable all game and runtime upscaling (FSR, DLSS, etc.; leaves external mods alone),
 // game = disable only the game's own built-in upscaling, off or empty = unchanged.
 disable_upscaling = off
 "),
@@ -180,12 +180,27 @@ fn number(text: &str, key: &str, lo: f64, hi: f64) -> Option<f64> {
     }
 }
 
+fn migrate_legacy_options(existing: &str) -> Option<String> {
+    let settings = migrate_disable_fsr(existing);
+    let current = settings.as_deref().unwrap_or(existing);
+    let descriptions = current
+        .replace(
+            "// GTA VI ultrawide options for VIctory. Edit, save, then start the game again.",
+            HEADER.lines().next().unwrap(),
+        )
+        .replace(
+            "// full = disable all game and VIctory upscaling",
+            "// full = disable all game and runtime upscaling",
+        );
+    (settings.is_some() || descriptions != existing).then_some(descriptions)
+}
+
 pub fn options() -> Options {
     let path = dll_dir().join(INI_NAME);
     let mut text = std::fs::read_to_string(&path).ok();
-    if let Some(migrated) = text.as_deref().and_then(migrate_disable_fsr) {
+    if let Some(migrated) = text.as_deref().and_then(migrate_legacy_options) {
         match std::fs::write(&path, &migrated) {
-            Ok(()) => eprintln!("uw: migrated disable_fsr to disable_upscaling in {}", path.display()),
+            Ok(()) => eprintln!("uw: updated legacy options in {}", path.display()),
             Err(e) => eprintln!("uw: cannot write {}: {e}", path.display()),
         }
         text = Some(migrated);
@@ -324,6 +339,24 @@ mod tests {
         assert!(add.contains("hud_scale =") && !add.contains("res_x =") && !add.contains("fov_scale ="));
         assert!(missing(Some(&(old.to_string() + &add))).is_empty());
         assert!(has_key("  RES_X = 1 // c", "res_x") && !has_key("// res_x = 1", "res_x"));
+    }
+
+    #[test]
+    fn legacy_descriptions_migrate_without_changing_personal_options() {
+        let old = "// GTA VI ultrawide options for VIctory. Edit, save, then start the game again.\n\
+            // full = disable all game and VIctory upscaling (FSR, DLSS, etc.; leaves external mods alone),\n\
+            res_x = 3440\nres_y = 1440\nfov_scale = 1.2\n\
+            // keep my note\ncustom_option = 'personal'\ndisable_fsr = on // keep this value\n";
+        let before = parse(old);
+        let updated = migrate_legacy_options(old).unwrap();
+        let after = parse(&updated);
+        assert!(updated.starts_with("// Project Kovak ultrawide options."));
+        assert!(updated.contains("// keep my note\ncustom_option = 'personal'"));
+        assert!(updated.contains("disable_upscaling = on // keep this value"));
+        assert_eq!(before.res, after.res);
+        assert_eq!(before.fov, after.fov);
+        assert_eq!(before.disable_upscaling, after.disable_upscaling);
+        assert!(migrate_legacy_options(&updated).is_none());
     }
 
     #[test]

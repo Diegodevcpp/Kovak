@@ -13,6 +13,7 @@ use std::sync::Mutex;
 use windows::Win32::Graphics::Direct3D12::*;
 use windows::Win32::Graphics::Dxgi::Common::*;
 
+use super::slots::DynamicSlots;
 use super::{VIEW_TAG, View, view_at};
 use crate::host::host;
 
@@ -971,166 +972,7 @@ pub(crate) mod drawstat {
     }
 }
 
-/// Bitmask with bits `[lo, hi)` set (`0 <= lo < hi <= 64`).
-#[inline]
-fn word_mask(lo: usize, hi: usize) -> u64 {
-    let width = hi - lo;
-    let bits = if width == 64 { u64::MAX } else { (1u64 << width) - 1 };
-    bits << lo
-}
-
-/// Packed bitset allocator for dynamic descriptor slots (`1` = taken, `0` = free).
-/// Fitting 131,072 slots in 16 KiB keeps the bitmap L1-resident and lets scans
-/// skip 64 taken slots per instruction via `(!word).trailing_zeros()`.
-struct DynamicSlots {
-    next: u32,
-    len: u32,
-    words: Box<[u64]>,
-}
-
 impl DynamicSlots {
-    fn new(len: u32, fixed: u32) -> Self {
-        let mut words = vec![0u64; (len as usize).div_ceil(64)].into_boxed_slice();
-        let rem = (len as usize) % 64;
-        if rem != 0
-            && let Some(last) = words.last_mut()
-        {
-            *last |= !0u64 << rem;
-        }
-        let mut slots = Self { next: 0, len, words };
-        let fixed = fixed.min(len);
-        if fixed > 0 {
-            slots.set_range(0, fixed as usize);
-            slots.next = if fixed == len { 0 } else { fixed };
-        }
-        slots
-    }
-
-    fn take(&mut self, n: usize) -> Option<usize> {
-        if n == 0 || n > self.len as usize {
-            return None;
-        }
-        if n == 1 {
-            return self.take_one();
-        }
-        let next = self.next as usize;
-        let len = self.len as usize;
-        // The second search reaches `n - 1` past `next`: a run that lies
-        // across `next` starts before it and is missed by the first.
-        let first = self
-            .find_run_in(next, len, n)
-            .or_else(|| self.find_run_in(0, (next + n - 1).min(len), n))?;
-        self.set_range(first, n);
-        self.next = ((first + n) % len) as u32;
-        Some(first)
-    }
-
-    fn take_one(&mut self) -> Option<usize> {
-        let len = self.len as usize;
-        if len == 0 {
-            return None;
-        }
-        let start = self.next as usize;
-        let start_w = start / 64;
-        let start_b = start % 64;
-        let head = (!self.words[start_w]) & (!0u64 << start_b);
-        let idx = if head != 0 {
-            start_w * 64 + head.trailing_zeros() as usize
-        } else if let Some((off, &w)) = self.words[start_w + 1..].iter().enumerate().find(|(_, w)| **w != u64::MAX) {
-            (start_w + 1 + off) * 64 + (!w).trailing_zeros() as usize
-        } else if let Some((w_idx, &w)) = self.words[..start_w].iter().enumerate().find(|(_, w)| **w != u64::MAX) {
-            w_idx * 64 + (!w).trailing_zeros() as usize
-        } else if start_b > 0 {
-            let tail = (!self.words[start_w]) & ((1u64 << start_b) - 1);
-            if tail == 0 {
-                return None;
-            }
-            start_w * 64 + tail.trailing_zeros() as usize
-        } else {
-            return None;
-        };
-        self.words[idx / 64] |= 1u64 << (idx % 64);
-        self.next = if idx + 1 == len { 0 } else { (idx + 1) as u32 };
-        Some(idx)
-    }
-
-    fn find_run_in(&self, start: usize, end: usize, n: usize) -> Option<usize> {
-        if end.saturating_sub(start) < n {
-            return None;
-        }
-        let mut run = 0usize;
-        let mut pos = start;
-        while pos < end {
-            let w = pos / 64;
-            let b = pos % 64;
-            let word = self.words[w];
-            if b == 0 && word == u64::MAX {
-                run = 0;
-                pos += 64;
-                continue;
-            }
-            if b == 0 && word == 0 {
-                let avail = (end - pos).min(64);
-                if run + avail >= n {
-                    return Some(pos - run);
-                }
-                run += avail;
-                pos += avail;
-                continue;
-            }
-            let limit = (end - w * 64).min(64);
-            let mut rem = limit - b;
-            let mut bits = word >> b;
-            while rem > 0 {
-                if bits & 1 != 0 {
-                    let taken = (bits.trailing_ones() as usize).min(rem);
-                    run = 0;
-                    pos += taken;
-                    rem -= taken;
-                    bits = if taken >= 64 { 0 } else { bits >> taken };
-                } else {
-                    let free = (bits.trailing_zeros() as usize).min(rem);
-                    if run + free >= n {
-                        return Some(pos - run);
-                    }
-                    run += free;
-                    pos += free;
-                    rem -= free;
-                    bits = if free >= 64 { 0 } else { bits >> free };
-                }
-            }
-        }
-        None
-    }
-
-    fn set_range(&mut self, start: usize, len: usize) {
-        let mut pos = start;
-        let end = start + len;
-        while pos < end {
-            let w = pos / 64;
-            let lo = pos % 64;
-            let hi = (end - w * 64).min(64);
-            self.words[w] |= word_mask(lo, hi);
-            pos = w * 64 + hi;
-        }
-    }
-
-    fn clear_range_count(&mut self, start: usize, end: usize) -> u32 {
-        let mut given = 0u32;
-        let mut pos = start;
-        while pos < end {
-            let w = pos / 64;
-            let lo = pos % 64;
-            let hi = (end - w * 64).min(64);
-            let mask = word_mask(lo, hi);
-            let prev = self.words[w];
-            given += (prev & mask).count_ones();
-            self.words[w] = prev & !mask;
-            pos = w * 64 + hi;
-        }
-        given
-    }
-
     /// Takes resources from slots that are still allocated. The caller holds
     /// the allocator lock until it also clears the range.
     fn take_kept<T>(
@@ -1148,7 +990,7 @@ impl DynamicSlots {
             let w = pos / 64;
             let lo = pos % 64;
             let hi = (end - w * 64).min(64);
-            let mask = word_mask(lo, hi) & self.words[w];
+            let mask = self.allocated_mask(w, lo, hi);
             let word = &kept_bits[w];
             if word.load(Acquire) & mask != 0 {
                 let mut set = word.fetch_and(!mask, AcqRel) & mask;
@@ -4337,68 +4179,11 @@ mod tests {
     }
 
     #[test]
-    fn dynamic_slots_single_and_runs_across_words() {
-        let mut s = DynamicSlots::new(130, 2);
-        // Fixed slots 0..2 are reserved; first allocation starts at 2.
-        assert_eq!(s.take(1), Some(2));
-        assert_eq!(s.take(62), Some(3)); // fills through bit 64 (word 0 + bit 0 of word 1)
-        assert_eq!(s.take(65), Some(65)); // fills 65..130 exactly
-        assert_eq!(s.take(1), None); // completely full (tail padding bits must not be allocated)
-
-        // Release a non-contiguous middle run and check non-wrapping + wrap-around.
-        assert_eq!(s.clear_range_count(60, 70), 10);
-        assert_eq!(s.clear_range_count(60, 70), 0); // double release reports 0
-        assert_eq!(s.take(11), None);
-        assert_eq!(s.take(10), Some(60));
-        assert_eq!(s.take(1), None);
-
-        // Release tail [126, 130) and head [2, 6): a run of 5 must NOT wrap across 130->0.
-        assert_eq!(s.clear_range_count(126, 130), 4);
-        assert_eq!(s.clear_range_count(2, 6), 4);
-        assert_eq!(s.take(5), None);
-        assert_eq!(s.take(4), Some(126));
-        assert_eq!(s.take(4), Some(2));
-        assert_eq!(s.take(1), None);
-    }
-
-    #[test]
-    fn dynamic_slots_wrap_single() {
-        let mut s = DynamicSlots::new(70, 1);
-        for expected in 1..70 {
-            assert_eq!(s.take(1), Some(expected));
-        }
-        assert_eq!(s.take(1), None);
-        // Advance next to 0, free slot 35, allocate -> 35; free slot 10, allocate -> 10 (wrap in same/earlier word).
-        assert_eq!(s.clear_range_count(35, 36), 1);
-        assert_eq!(s.take(1), Some(35));
-        assert_eq!(s.clear_range_count(10, 11), 1);
-        assert_eq!(s.take(1), Some(10));
-        // Free slot 3 within word 0 while next == 11 (same word, lower bit).
-        assert_eq!(s.clear_range_count(3, 4), 1);
-        assert_eq!(s.take(1), Some(3));
-        assert_eq!(s.take(1), None);
-    }
-
-    #[test]
     fn portable_layout_on_wine_and_radeon() {
         assert!(super::probe_large_heap(false, false, None));
         assert!(!super::probe_large_heap(false, true, None));
         assert!(super::probe_large_heap(false, true, Some("1")));
         assert!(!super::probe_large_heap(true, false, None));
         assert!(!super::probe_large_heap(true, true, Some("1")));
-    }
-
-    #[test]
-    fn dynamic_slots_find_a_run_across_next() {
-        let mut s = DynamicSlots::new(128, 0);
-        assert_eq!(s.take(128), Some(0));
-        // [60, 70) free, given back in two parts, the search starting at 64.
-        assert_eq!(s.clear_range_count(60, 64), 4);
-        assert_eq!(s.clear_range_count(64, 70), 6);
-        s.next = 64;
-        assert_eq!(s.take(11), None);
-        assert_eq!(s.take(10), Some(60));
-        assert_eq!(s.next, 70);
-        assert_eq!(s.take(1), None);
     }
 }

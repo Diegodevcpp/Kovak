@@ -12,6 +12,7 @@ name = "kovak"
 path = "src/main.rs"
 
 [dependencies]
+kovak-config.workspace = true
 kovak-core.workspace = true
 kovak-pe.workspace = true
 kovak-loader.workspace = true

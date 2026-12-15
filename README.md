@@ -1,5 +1,5 @@
 <p align="center">
-  <img src="https://raw.githubusercontent.com/wagnur/Project-Kovak/main/desktop/public/kovak-wordmark.png" alt="Project Kovak" width="760">
+  <img src="desktop/public/kovak-wordmark.png" alt="Project Kovak" width="760">
 </p>
 
 # Project Kovak
@@ -43,11 +43,22 @@ Run `scripts/check.ps1` for the runtime and native launcher checks. Commit sourc
 ## Documentation
 
 - [Source layout and component boundaries](docs/architecture.md)
+- [Runtime profiles and custom launchers](docs/launch-profiles.md)
 - [Runtime settings and command-line usage](docs/runtime.md)
 - [Linux setup](linux/README.md)
 - [Launcher development](desktop/README.md)
 - [Changes](CHANGELOG.md)
 - [Brand assets](docs/branding.md)
+
+## Credits
+
+Project Kovak is derived from VODKA and builds on the upstream work credited below.
+
+- **[VODKA](https://github.com/skuza-oss/vodka)** — skuza and contributors; the source project from which Project Kovak is derived.
+- **[LARP](https://github.com/larpcity/larp)** — LarpCity and contributors; upstream runtime, renderer, shader, Linux, performance, and correctness improvements, including contributions carried through CNF and community branches.
+- **[XCL](https://github.com/ivall/xcl)** — ivall and contributors; a reference for title behavior used for fixes implemented in VIctory.
+
+See [CREDITS.md](CREDITS.md) for full attribution, including VIctory, the LARP branches, and other contributors and dependencies.
 
 ## License
 

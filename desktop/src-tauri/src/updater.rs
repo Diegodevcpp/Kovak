@@ -450,7 +450,7 @@ fn allowed_release_entry(raw: &str) -> Option<PathBuf> {
     match (first, second) {
         (
             "kovak.exe" | "kovak-launcher.exe" | "LICENSE" | "README.md"
-            | "CHANGELOG.md" | "CREDITS.md",
+            | "CHANGELOG.md" | "CREDITS.md" | "kovak.env.example",
             None,
         ) => Some(clean),
         ("linux", Some(file))
@@ -460,7 +460,7 @@ fn allowed_release_entry(raw: &str) -> Option<PathBuf> {
             Some(clean)
         }
         ("scripts", Some(file)) if file.as_os_str() == "get-runtimes.ps1" && iter.next().is_none() => Some(clean),
-        ("docs", Some(file)) if file.as_os_str() == "runtime.md" && iter.next().is_none() => Some(clean),
+        ("docs", Some(file)) if matches!(file.as_os_str().to_str()?, "runtime.md" | "launch-profiles.md") && iter.next().is_none() => Some(clean),
         ("licenses", Some(file)) if iter.next().is_none() && matches!(
             file.as_os_str().to_str()?, "D3D12MA-LICENSE.txt" | "D3D12MA-NOTICES.txt" | "VI-Ultrawide-CREDITS.txt"
         ) => Some(clean),

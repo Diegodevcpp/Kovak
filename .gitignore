@@ -16,6 +16,7 @@ node_modules/
 *.pfx
 launcher-config.json
 kovak-portable.txt
+kovak.env
 .vs/
 *.user
 .DS_Store

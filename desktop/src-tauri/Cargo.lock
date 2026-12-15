@@ -1824,10 +1824,15 @@ dependencies = [
 ]
 
 [[package]]
+name = "kovak-config"
+version = "0.1.0"
+
+[[package]]
 name = "kovak-launcher"
 version = "0.8.0"
 dependencies = [
  "anyhow",
+ "kovak-config",
  "reqwest 0.12.28",
  "serde",
  "serde_json",

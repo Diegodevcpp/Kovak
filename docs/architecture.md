@@ -1,31 +1,72 @@
-# Kovak source layout
+# Application and engine boundaries
 
-Kovak separates executable entry points, desktop integration, runtime components, and build resources. The Rust package names remain stable so moving source files does not change the public crate interfaces.
+Kovak keeps the compatibility engine's public interfaces stable while separating application policy, native transport, and process execution. Forked engine and vendor code retain their source attribution in [CREDITS.md](../CREDITS.md).
 
 ```text
-desktop/             Desktop launcher UI and native Tauri integration
-engine/              Runtime libraries, grouped by responsibility
-runtime/             kovak.exe entry point, commands, and title patches
-resources/shaders/   Shader replacements and shared shader headers
-vendor/              Third-party source, with original license notices
-linux/               Linux and Proton launch helpers
-scripts/             Checks, packaging, dependency setup, and icon exports
-docs/                Runtime, architecture, and branding documentation
+runtime/src/
+  main.rs              Composition root
+  cli.rs               Command-line grammar and compatibility aliases
+  startup.rs           Profile resolution, allocator, logging, telemetry
+  application/         Command use cases
+  commands/            Inspection and configuration commands
+  patches/             Title-specific integration
+
+engine/
+  configuration/       Shared profile parser, precedence, and LaunchPlan
+  foundation/          Data locations, input definitions, storage policy
+  pipelines/           Conversion contracts, artifact cache, work coalescing
+  renderer/            Graphics compatibility and host D3D12 integration
+  translation/         Shader decoding, IR, and code generation
+  services/            Console services and saved title settings
+  executable/, loader/ Executable parsing and host execution
+  assets/, compression/, audio/, title/, viewport/, telemetry/
+
+desktop/src/
+  main.ts              View orchestration and delegated events
+  domain/              Console state and mod data, independent of the DOM
+  platform/contracts.ts Typed requests, responses, and process events
+  platform/native.ts   Tauri transport adapter
+  views/, components/, config/, runtime/, styles/, locales/
+
+desktop/src-tauri/src/
+  main.rs              Window lifecycle and command registration
+  application/         Settings-write and operation policy
+  application/commands/ Session, preferences, execution, maintenance, mods,
+                        files, and update IPC adapters
+  process/launch/      Storage, graphics, input, and argument plan phases
+  process.rs           Platform process adapter, streaming, cancellation
+  system/              CPU and hardware detection
 ```
 
-| Engine component | Responsibility | Rust package |
-| --- | --- | --- |
-| `foundation` | Configuration, input definitions, and storage policy | `kovak-core` |
-| `executable`, `loader` | Executable formats, loading, and host execution | `kovak-pe`, `kovak-loader` |
-| `services` | Console service implementations | `kovak-hle` |
-| `renderer`, `pipelines` | Graphics translation, memory, and pipeline caching | `kovak-gpu`, `kovak-pipeline` |
-| `translation` | Shader decoding and translation | `kovak-shader` |
-| `assets`, `compression`, `audio` | Asset formats and media decoding | `kovak-formats`, `kovak-deflate`, `kovak-opus` |
-| `title`, `viewport` | Title integration, controls, and display patches | `kovak-game`, `kovak-ultrawide` |
-| `telemetry` | Profiling integration | `kovak-tracy` |
+## Launch flow
 
-The executable keeps inspection commands in `runtime/src/commands/` and title patches in `runtime/src/patches/`. Renderer diagnostics live in `engine/renderer/src/diagnostics/`; desktop hardware detection lives in `desktop/src-tauri/src/system/`.
+```mermaid
+flowchart LR
+  CLI[CLI parser] --> Startup[Profile and process startup]
+  Startup --> UseCases[Runtime commands]
+  UI[Desktop views] --> Contract[Typed IPC contract]
+  Contract --> Services[Native application services]
+  Services --> Builder[Launch builder]
+  Builder --> Plan[Shared LaunchPlan]
+  Plan --> Adapter[Platform process adapter]
+  Adapter --> CLI
+  UseCases --> Engine[Compatibility engine]
+```
 
-Rust module paths preserve existing interfaces across those file moves. Executable names, launcher commands, and the portable release layout remain unchanged. `scripts/check.ps1` runs runtime and desktop checks; `scripts/tests/build-release.ps1` verifies packaging without a compiler or game files.
+The CLI parser does not initialize graphics or modify the environment. Startup resolves profile data before logging, mods, telemetry workers, or title execution begin. Commands then call existing engine interfaces. `--profile FILE` and the default `kovak.env` allow custom launchers to use the same runtime configuration; see [launch profiles](launch-profiles.md).
 
-Upstream authorship, source references, and license notices remain in [CREDITS.md](../CREDITS.md) and the vendor sources.
+The desktop passes through named IPC adapters. `Launcher` owns settings serialization and the operation gates used by process starts, save imports, and mod changes. Runtime installation retains the same operation lock. Launch preparation preserves path validation, bindings initialization, optional runtime discovery, and existing error messages. It produces a `LaunchPlan`; the platform adapter applies that plan and owns stdio and Windows process flags.
+
+`NativeCommands` ties command names to request and result types, so call sites cannot supply an unrelated result type. A regression test checks that every desktop command has exactly one registered Rust endpoint. Rust and TypeScript payload models remain explicit and must be updated together.
+
+## Conversion work
+
+`Converter` and existing content-addressed cache keys are unchanged. Cloned cache handles share an in-flight registry keyed by conversion identity. Concurrent misses for the same key wait for one producer, then read the completed artifact. Different keys remain independent. Weak registry entries are reclaimed, failed conversions can be retried, and write-then-rename publication keeps partial output out of the cache. `Cache::convert` reports cache reuse separately from new conversion work; `get_or_convert` remains compatible with existing callers.
+
+## Validation
+
+The renderer's dynamic descriptor allocator is implemented in `engine/renderer/src/descriptor/slots.rs`. A hierarchical index skips full bitmap words, and bit-parallel matching finds contiguous runs within candidate words. Allocation order, fixed slots, resource retirement, and heap boundaries are preserved. See [descriptor allocation](descriptor-allocation.md) for the design, compatibility tests, and CPU benchmark.
+
+`scripts/check.ps1` runs shared configuration, engine, CLI, frontend, and native desktop checks. CLI integration tests start the actual binary to exercise profiles, explicit overrides, legacy variables, and discovery from another working directory. Desktop regressions cover deferred saves, stale replies, bindings, translated controls, mod actions, and console retention. Packaging fixtures verify the profile example and guide are shipped while personal `kovak.env` files remain outside package updates.
+
+`resources/shaders/`, `vendor/`, and the remaining inherited runtime algorithms retain their attribution. The descriptor allocator and application changes do not constitute an independent engine rewrite. Automated checks do not establish gameplay or performance equivalence on every GPU.

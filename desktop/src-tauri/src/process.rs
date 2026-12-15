@@ -1,3 +1,5 @@
+mod launch;
+
 use std::{
     fs::{self, File, OpenOptions},
     io::{BufRead, BufReader, Read, Seek, SeekFrom, Write},
@@ -109,9 +111,8 @@ pub(crate) fn run_nvprofile_elevated(_exe: &Path, _root: &Path) -> bool {
     false
 }
 
-/// Warns in the launcher console before Play / Prepare Shaders when foreign
-/// files (such as Victory/ReVictory or upstream project shader packs) are mixed into
-/// Project Kovak's `shader-replace/` folder.
+/// Warns before Play / Prepare Shaders when incompatible packs are mixed into
+/// Project Kovak's shader folder.
 fn warn_foreign_shaders(config: &Config, root: &Path, output: &mut Output) {
     let Some(dir) = crate::pcsetup::resolve_shader_replace_dir(config, root) else {
         return;
@@ -120,8 +121,8 @@ fn warn_foreign_shaders(config: &Config, root: &Path, output: &mut Output) {
     if audit.foreign_files.is_empty() {
         return;
     }
-    let marker = if audit.has_victory_marker {
-        " (Victory / ReVictory shader pack detected)"
+    let marker = if audit.has_foreign_pack_marker {
+        " (.shader-pack-version detected)"
     } else {
         ""
     };
@@ -345,289 +346,10 @@ fn is_managed_kovak_env(upper_name: &str) -> bool {
 const NATIVE_MODS_OVERRIDE: &str = "KOVAK_NO_MODS";
 
 fn prepare_command(config: &Config, root: &Path, kind: Kind) -> Result<Command> {
-    let paths = &config.paths;
-    ensure!(
-        !config::is_launcher_exe(&paths.kovak_exe),
-        "Project Kovak Executable is set to kovak-launcher.exe (the launcher itself). Select kovak.exe in Settings -> Game & Paths."
-    );
-    if let Some(reason) = crate::cpu::incompatibility(&paths.kovak_exe) {
-        anyhow::bail!(reason);
-    }
-    let mut child = command(&paths.kovak_exe);
-    child.current_dir(root);
-    child
-        .stdin(Stdio::null())
-        .stdout(Stdio::piped())
-        .stderr(Stdio::piped());
-
-    // Clear only the launcher's own `KOVAK_*` keys: user overrides such as
-    // `KOVAK_PIPELINE_WORKERS` or `KOVAK_RT_FAST_TRACE` reach the game (#57, #66).
-    for (key, _) in std::env::vars_os() {
-        let name = key.to_string_lossy().to_ascii_uppercase();
-        if is_managed_kovak_env(&name) {
-            child.env_remove(key);
-        }
-    }
-    child.env("KOVAK_LOG", "info").env("NO_COLOR", "1");
-    if kind == Kind::Profile {
-        return Ok(child);
-    }
-
-    config::validate_path("gameDir", &paths.game_dir)?;
-    config::validate_path("cacheDir", &paths.cache_dir)?;
-    config::validate_path("shaderReplace", &paths.shader_replace)?;
-
-    fs::create_dir_all(&paths.cache_dir).context("Creating the shader cache directory")?;
-    child
-        .env("KOVAK_GAME_DIR", &paths.game_dir)
-        .env("KOVAK_CACHE_DIR", &paths.cache_dir);
-    let source_shaders = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../resources/shaders/replace");
-    let shader_replace = if !paths.shader_replace.as_os_str().is_empty() {
-        if !paths.shader_replace.is_dir() {
-            anyhow::bail!(
-                "The configured shader-replace folder does not exist: {}. Extract the full kovak-win64.zip archive or fix Shader Replacements in Settings -> Advanced.",
-                paths.shader_replace.display()
-            );
-        }
-        Some(paths.shader_replace.clone())
-    } else {
-        [root.join("shader-replace"), source_shaders]
-            .into_iter()
-            .find(|path| path.is_dir())
-    };
-    let Some(dir) = shader_replace else {
-        anyhow::bail!(
-            "Missing 'shader-replace' folder next to kovak.exe ({}). Extract the full kovak-win64.zip archive (including the shader-replace folder) into one folder, not just the .exe files.",
-            root.join("shader-replace").display()
-        );
-    };
-    child.env("KOVAK_SHADER_REPLACE", dir);
-    if kind == Kind::Shaders {
-        return Ok(child);
-    }
-
-    // A moved game folder can leave a stale, automatically saved path (#311).
-    // Only a missing file should fall back. Keep reporting invalid or inaccessible paths.
-    let saved_bindings = !paths.bindings.as_os_str().is_empty()
-        && paths
-            .bindings
-            .try_exists()
-            .context("Checking the key bindings file (Settings -> Keybinds)")?;
-    if saved_bindings {
-        config::validate_path("bindings", &paths.bindings)
-            .context("Key bindings file (Settings -> Keybinds)")?;
-    }
-    let data = config::data_dir(&paths.data_dir)?;
-    child.env("KOVAK_DATA_DIR", data);
-    let dlss_dir = resolve_runtime_dir(root, &paths.game_dir, "dlss", "nvngx_dlss.dll")
-        .unwrap_or_else(|| root.join("dlss"));
-    let fsr_dir = resolve_runtime_dir(
-        root,
-        &paths.game_dir,
-        "fsr",
-        "amd_fidelityfx_loader_dx12.dll",
-    )
-    .unwrap_or_else(|| root.join("fsr"));
-    let xess_dir = resolve_runtime_dir(root, &paths.game_dir, "xess", "libxess.dll")
-        .or_else(|| resolve_runtime_dir(root, &paths.game_dir, "xess", "libxess_fg.dll"))
-        .unwrap_or_else(|| root.join("xess"));
-    let streamline_dir =
-        resolve_runtime_dir(root, &paths.game_dir, "streamline", "sl.interposer.dll");
-    child
-        .env("KOVAK_DLSS_PATH", dlss_dir)
-        .env("KOVAK_FSR_PATH", fsr_dir)
-        .env("KOVAK_XESS_PATH", &xess_dir);
-    if let Some(ref dir) = streamline_dir {
-        child.env("KOVAK_STREAMLINE_DIR", dir);
-    }
-    let bindings_file = if saved_bindings {
-        Some(paths.bindings.clone())
-    } else {
-        let candidate = paths.game_dir.join("bindings.ini");
-        if candidate.is_file() {
-            Some(candidate)
-        } else if crate::bindings::save(&candidate, crate::bindings::Bindings::default()).is_ok() {
-            Some(candidate)
-        } else {
-            let fallback = paths.data_dir.join("bindings.ini");
-            if fallback.is_file()
-                || crate::bindings::save(&fallback, crate::bindings::Bindings::default()).is_ok()
-            {
-                Some(fallback)
-            } else {
-                None
-            }
-        }
-    };
-    if let Some(bindings) = bindings_file {
-        child.env("KOVAK_MNK_BINDINGS", bindings);
-    }
-    child.env("KOVAK_OVERLAY_THEME", overlay_theme_env(&config.theme));
-
-    let launch = &config.launch;
-    let saved_settings = crate::settings::load(&paths.data_dir).unwrap_or_default();
-    let xess_fg_mult = if saved_settings
-        .get("frame_generator")
-        .map(String::as_str)
-        == Some("xess")
-    {
-        match saved_settings.get("frame_generation").map(String::as_str) {
-            Some("2x") => Some("2"),
-            Some("3x") => Some("3"),
-            Some("4x") => Some("4"),
-            _ => None,
-        }
-    } else {
-        None
-    };
-    if let Some(mult) = xess_fg_mult {
-        child.env("KOVAK_XESS_FG", mult);
-    } else if let Some(mfg) =
-        resolve_mfg_unlocker(root, &paths.game_dir, launch, streamline_dir.is_some())?
-    {
-        child.env("KOVAK_MFG_UNLOCKER", mfg);
-        // Project Kovak already configures the unlocker: keep its first-launch menu closed.
-        let ini = root.join(MFG_UI_INI);
-        // Only a missing file is an empty one: a file that cannot be read as
-        // text keeps the user's settings instead of being replaced.
-        let text = match fs::read_to_string(&ini) {
-            Ok(text) => Some(text),
-            Err(error) if error.kind() == std::io::ErrorKind::NotFound => Some(String::new()),
-            Err(error) => {
-                eprintln!("could not read {}: {error}", ini.display());
-                None
-            }
-        };
-        if let Some(seen) = text.as_deref().and_then(mfg_menu_marked_seen) {
-            if let Err(error) = fs::write(&ini, seen) {
-                eprintln!("could not write {}: {error}", ini.display());
-            }
-        }
-    }
-    if launch.resolution != DEFAULT {
-        let resolution = SETTINGS.iter().find(|def| def.key == "resolution").unwrap();
-        child.env(resolution.env.unwrap(), &launch.resolution);
-    }
-    if launch.dlss_preset != DEFAULT {
-        child.env("KOVAK_DLSS_PRESET", &launch.dlss_preset);
-    }
-    if launch.dlss_int8 != "off" {
-        let dir = resolve_runtime_dir(root, &paths.game_dir, "dlss-int8", "dlssg_sm86.dll")
-            .unwrap_or_else(|| root.join("dlss-int8"));
-        child
-            .env("KOVAK_DLSS_INT8", &launch.dlss_int8)
-            .env("KOVAK_DLSS_INT8_DIR", dir);
-    }
-    let owned = [
-        (launch.ultimate_edition, "9PN4LLBR8RCH"),
-        (launch.vice_city_pack, "9PLVSSH8849X"),
-    ]
-    .into_iter()
-    .filter_map(|(owned, id)| owned.then_some(id))
-    .collect::<Vec<_>>();
-    if !owned.is_empty() {
-        child.env("KOVAK_OWNED", owned.join(","));
-    }
-
-    child
-        .env("KOVAK_RT", "hardware")
-        .env(
-            "KOVAK_SUBRENDER_WORKERS",
-            launch.subrender_workers.to_string(),
-        )
-        .env(
-            "KOVAK_LAZY_PIPELINES",
-            if launch.lazy_pipelines { "1" } else { "0" },
-        )
-        .env(
-            "KOVAK_PERF_OVERLAY",
-            if launch.perf_overlay { "1" } else { "0" },
-        )
-        .env("KOVAK_ULTRAWIDE", if launch.ultrawide { "1" } else { "0" });
-    // Optional mods never block shader preparation or Play. A missing
-    // custom folder is reported in Mods and can be cleared there.
-    if launch.disable_native_mods {
-        child.env(NATIVE_MODS_OVERRIDE, "1");
-    } else if let Ok(Some(dir)) = crate::mods::extra_dir(config) {
-        child.env("KOVAK_MODS_DIR", dir);
-    }
-    if launch.hide_pipeline_banner {
-        child.env("KOVAK_HIDE_PIPELINE_BANNER", "1");
-    }
-    if !launch.game_language.is_empty() && launch.game_language != "auto" {
-        child.env("KOVAK_GAME_LANGUAGE", &launch.game_language);
-    }
-    if !launch.allow_tearing {
-        child.env("KOVAK_NO_TEARING", "1");
-    }
-    if launch.vsync {
-        child.env("KOVAK_VSYNC", "1");
-    }
-    if !launch.async_compute {
-        child.env("KOVAK_ASYNC_COMPUTE", "0");
-    }
-    if launch.weather_fix {
-        child.env("KOVAK_WEATHER_FIX", "1");
-    }
-    // GPU crash diagnostics: the engine's device-removed data (DRED) switch,
-    // set only when on. Not managed: a `KOVAK_D3D12_DRED` a user set by hand
-    // is a diagnostic override and still reaches the game with this off.
-    if launch.gpu_crash_diagnostics {
-        child.env("KOVAK_D3D12_DRED", "1");
-    }
-    // Auto inherits both overrides, including a disabled HID reader. Native
-    // wins over SDL in the runtime, so reset that preference when requesting
-    // SDL. Auto mode still allows HID fallback if SDL cannot open the pad.
-    match launch.ds_input {
-        PlayStationInput::Auto => {}
-        PlayStationInput::Native => {
-            child.env("KOVAK_DUALSENSE", "native").env("KOVAK_DS_SDL", "0");
-        }
-        PlayStationInput::Sdl => {
-            child.env("KOVAK_DUALSENSE", "auto").env("KOVAK_DS_SDL", "1");
-        }
-    }
-    // DualSense: left unset when on, so they turn on only while a PlayStation
-    // pad is connected (`1` would force the PS5 rumble curve on Xbox pads too).
-    if !launch.ds_triggers {
-        child.env("KOVAK_DS_TRIGGERS", "0");
-    }
-    if !launch.ds_haptics {
-        child.env("KOVAK_DS_HAPTICS", "0");
-    }
-    if matches!(launch.ds_trigger_strength.as_str(), "strong" | "medium" | "weak" | "off") {
-        child.env("KOVAK_DS_TRIGGER_STRENGTH", &launch.ds_trigger_strength);
-    }
-    if launch.ds_lightbar != "dynamic" && !launch.ds_lightbar.is_empty() {
-        child.env("KOVAK_DS_LIGHTBAR", &launch.ds_lightbar);
-    }
-    if let Some(bias) = launch.mip_bias {
-        child.env("KOVAK_MIP_BIAS", bias.to_string());
-    }
-    if let Some(mb) = launch.kept_mips_mb {
-        child.env("KOVAK_KEPT_MIPS_MB", mb.to_string());
-    }
-    if let Some(cap) = launch.dstorage_cache_gb {
-        child.env("KOVAK_DSTORAGE_CACHE_GB", cap.to_string());
-    }
-
-    child
-        .arg("run")
-        .arg(paths.game_dir.join(GAME_EXE))
-        .arg("--execute")
-        .args(["--console", &launch.console]);
-    for (flag, value) in [
-        ("--stream-budget", launch.stream_budget),
-        ("--card-budget", launch.card_budget),
-    ] {
-        if let Some(value) = value {
-            child.arg(flag).arg(value.to_string());
-        }
-    }
-    child.arg("--");
-    if launch.skip_intro {
-        child.arg("-skipToIIS");
-    }
+    let plan = launch::prepare(config, root, kind)?;
+    let mut child = command(plan.program());
+    plan.apply(&mut child);
+    child.stdin(Stdio::null()).stdout(Stdio::piped()).stderr(Stdio::piped());
     Ok(child)
 }
 
@@ -2130,25 +1852,16 @@ mod tests {
     /// Every `"KOVAK_*"` key literal in `prepare_command`'s source, so a key added there later
     /// without adding it to [`MANAGED_KOVAK_ENV_KEYS`] fails this test.
     fn prepare_command_literal_keys() -> Vec<String> {
-        let source = include_str!("process.rs");
-        let start = source.find("fn prepare_command(").expect("prepare_command in process.rs");
-        // (up to its closing brace, the first line that is only `}`, whatever the line endings)
+        let source = [include_str!("process/launch/mod.rs"), include_str!("process/launch/paths.rs"), include_str!("process/launch/options.rs"), include_str!("process/launch/input.rs")].join("\n");
         let mut keys = Vec::new();
-        let mut closed = false;
-        for line in source[start..].lines() {
-            if line.trim_end() == "}" {
-                closed = true;
-                break;
-            }
-            let mut rest = line;
-            while let Some(at) = rest.find("\"KOVAK_") {
+        for mut rest in source.lines() {
+            while let Some(at) = rest.find('"') {
                 let tail = &rest[at + 1..];
-                let end = tail.find('"').expect("closing quote");
-                keys.push(tail[..end].to_owned());
+                let Some(end) = tail.find('"') else { break };
+                if tail[..end].starts_with("KOVAK_") { keys.push(tail[..end].to_owned()); }
                 rest = &tail[end + 1..];
             }
         }
-        assert!(closed, "end of prepare_command");
         keys
     }
 

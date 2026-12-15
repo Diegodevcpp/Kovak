@@ -364,7 +364,7 @@ export default {
   "Forward": "Avanti",
   "Found": "Trovato",
   "Found automatically when placed beside the launcher": "Rilevato automaticamente se si trova nella stessa cartella del launcher",
-  "Found {0} foreign file(s) in shader-replace (Victory / ReVictory shader pack detected via .shader-pack-version). Foreign shader packs use a different layout and cause missing pipelines / a black 3D world.": "Trovati {0} file esterni in shader-replace (pacchetto shader Victory / ReVictory rilevato tramite .shader-pack-version). I pacchetti esterni hanno una struttura diversa, perciò alcune pipeline mancano e il mondo 3D appare nero.",
+  "Found {0} incompatible file(s) in shader-replace (.shader-pack-version detected). Mixed shader packs can cause missing pipelines or a black screen.": "Trovati {0} file incompatibili in shader-replace (.shader-pack-version rilevato). Mescolare pacchetti shader può causare pipeline mancanti o uno schermo nero.",
   "Found {0} unrecognized extra file(s) in shader-replace. Clean them so only Project Kovak's shipped shaders remain.": "Trovati {0} file aggiuntivi non riconosciuti in shader-replace. Rimuovili per conservare solo gli shader inclusi in Project Kovak.",
   "Found {0} unrecognized file(s) in shader-replace ({1} foreign .dxil). Mixing shader packs can cause missing pipelines and a black screen.": "Trovati {0} file sconosciuti in shader-replace ({1} file .dxil esterni). Mescolare pacchetti shader può causare pipeline mancanti e una schermata nera.",
   "Frame generation": "Generazione fotogrammi",

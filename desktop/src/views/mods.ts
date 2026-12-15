@@ -2,26 +2,8 @@ import { icons } from '../components/icons'
 import { t } from '../i18n'
 import { esc, renderSwitch } from '../components/controls'
 
-type ModFile = { name: string; enabled: boolean; conflict: boolean }
-type NativeMod = ModFile & { path: string; folder: string; shadowed: boolean; viaViceHook: boolean }
-type Vise = {
-  enabled: boolean; canToggle: boolean; pluginsDir: string; scriptsDir: string
-  watch: boolean; plugins: ModFile[]; scripts: ModFile[]
-}
-export interface ModList {
-  folders: { path: string; exists: boolean; default: boolean; fromEnv: boolean }[]
-  mods: NativeMod[]
-  noMods: boolean
-  warnings: string[]
-  vise: Vise | null
-}
-
-// Each row is bound to the exact file shown. A rescan or reordering never
-// retargets a click to another file at the same position.
-export type ModChange =
-  | { kind: 'native' | 'vise' }
-  | { kind: 'file'; path: string }
-  | { kind: 'plugin' | 'script'; name: string }
+import type { ModChange, ModList, ModFile } from '../domain/mods'
+export type { ModChange, ModList } from '../domain/mods'
 
 export function renderMods(list: ModList | undefined, extra: string, nativeOff: boolean, busy: boolean) {
   const refresh = `<button class="btn sm" id="mods-refresh" data-action="mods-refresh">${icons.refresh}${esc(t('Refresh'))}</button>`

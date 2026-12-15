@@ -341,7 +341,7 @@ export default {
   "Forward": "للأمام",
   "Found": "تم العثور عليه",
   "Found automatically when placed beside the launcher": "يُكتشف تلقائيًا عند وضعه بجانب المشغّل",
-  "Found {0} foreign file(s) in shader-replace (Victory / ReVictory shader pack detected via .shader-pack-version). Foreign shader packs use a different layout and cause missing pipelines / a black 3D world.": "عدد الملفات الخارجية في shader-replace هو {0}. اكتُشفت حزمة مظللات Victory / ReVictory عبر ملف .shader-pack-version. تختلف بنية الحزم الخارجية، مما يؤدي إلى فقدان مسارات الرسم وظهور عالم اللعبة ثلاثي الأبعاد باللون الأسود.",
+  "Found {0} incompatible file(s) in shader-replace (.shader-pack-version detected). Mixed shader packs can cause missing pipelines or a black screen.": "عُثر على {0} ملفات غير متوافقة في shader-replace (اكتُشف .shader-pack-version). قد يؤدي خلط حزم المظللات إلى فقدان مسارات الرسم أو ظهور شاشة سوداء.",
   "Found {0} unrecognized extra file(s) in shader-replace. Clean them so only Project Kovak's shipped shaders remain.": "عدد الملفات الإضافية غير المعروفة في shader-replace هو {0}. أزلها للإبقاء على المظللات المرفقة مع Project Kovak فقط.",
   "Found {0} unrecognized file(s) in shader-replace ({1} foreign .dxil). Mixing shader packs can cause missing pipelines and a black screen.": "عُثر على {0} ملف غير معروف في shader-replace ({1} ملف .dxil خارجي). قد يؤدي خلط حزم المظللات إلى فقدان مسارات الرسم وظهور شاشة سوداء.",
   "Frame generation": "توليد الإطارات",

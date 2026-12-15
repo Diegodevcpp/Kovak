@@ -39,7 +39,7 @@ try {
     if ($Scope -ne 'Launcher') {
         Invoke-Check $cargo @(
             'test', '--locked', '--lib',
-            '-p', 'kovak-core', '-p', 'kovak-loader', '-p', 'kovak-pipeline', '-p', 'kovak-formats',
+            '-p', 'kovak-config', '-p', 'kovak-core', '-p', 'kovak-loader', '-p', 'kovak-pipeline', '-p', 'kovak-formats',
             '-p', 'kovak-deflate', '-p', 'kovak-opus',
             '-p', 'kovak-gpu', '-p', 'kovak-shader', '-p', 'kovak-hle', '-p', 'kovak-game', '-p', 'kovak-ultrawide'
         )

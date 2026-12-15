@@ -621,7 +621,7 @@ pub struct ShaderPackAudit {
     /// Shader files and pack markers that are not Project Kovak's (see [`release_shader_name`]).
     pub foreign_files: Vec<PathBuf>,
     pub foreign_dxil: usize,
-    pub has_victory_marker: bool,
+    pub has_foreign_pack_marker: bool,
     pub is_source_tree: bool,
 }
 
@@ -647,8 +647,7 @@ pub(crate) fn release_shader_name(name: &str) -> bool {
         && parts.next().is_none()
 }
 
-/// Audits `dir` for foreign shader-pack files (e.g. Victory/ReVictory or upstream project packs
-/// mixed into Project Kovak's `shader-replace/`).
+/// Audits `dir` for incompatible packs mixed into Project Kovak's shader folder.
 pub fn audit_shader_replace(dir: &Path) -> ShaderPackAudit {
     let mut audit = ShaderPackAudit::default();
     let Ok(entries) = fs::read_dir(dir) else {
@@ -677,7 +676,7 @@ pub fn audit_shader_replace(dir: &Path) -> ShaderPackAudit {
             }
         } else if lower == ".shader-pack-version" || release_shader_name(&lower) {
             if lower == ".shader-pack-version" {
-                audit.has_victory_marker = true;
+                audit.has_foreign_pack_marker = true;
             }
             if lower.ends_with(".dxil") {
                 audit.foreign_dxil += 1;
@@ -702,9 +701,9 @@ fn check_shader_replace(config: &Config, root: &Path) -> Check {
     let audit = audit_shader_replace(&dir);
     if !audit.foreign_files.is_empty() {
         let n = audit.foreign_files.len();
-        let detail = if audit.has_victory_marker {
+        let detail = if audit.has_foreign_pack_marker {
             format!(
-                "Found {n} foreign file(s) in shader-replace (Victory / ReVictory shader pack detected via .shader-pack-version). Foreign shader packs use a different layout and cause missing pipelines / a black 3D world."
+                "Found {n} incompatible file(s) in shader-replace (.shader-pack-version detected). Mixed shader packs can cause missing pipelines or a black screen."
             )
         } else if audit.foreign_dxil > 0 {
             format!(
@@ -716,7 +715,7 @@ fn check_shader_replace(config: &Config, root: &Path) -> Check {
                 "Found {n} unrecognized extra file(s) in shader-replace. Clean them so only Project Kovak's shipped shaders remain."
             )
         };
-        let status = if audit.has_victory_marker || audit.foreign_dxil > 0 {
+        let status = if audit.has_foreign_pack_marker || audit.foreign_dxil > 0 {
             Status::Bad
         } else {
             Status::Warn
@@ -1396,7 +1395,7 @@ mod tests {
         let dirty = check_shader_replace(&cfg, temp.path());
         assert_eq!(dirty.status, Status::Bad);
         assert_eq!(dirty.fix, Some("Remove foreign shaders"));
-        assert!(dirty.detail.contains("Victory"), "{}", dirty.detail);
+        assert!(dirty.detail.contains(".shader-pack-version"), "{}", dirty.detail);
 
         let msg = apply("shaders", &cfg, temp.path()).unwrap();
         assert!(msg.contains("Removed 2"), "{msg}");

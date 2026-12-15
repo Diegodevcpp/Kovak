@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict'
-import { readFileSync } from 'node:fs'
+import { readFileSync, readdirSync } from 'node:fs'
 import { registerHooks } from 'node:module'
 import test from 'node:test'
 import { runInNewContext } from 'node:vm'
@@ -213,6 +213,13 @@ function titleChoiceLabels(main, settings) {
   return [...settings.matchAll(/\bc\(\s*"([^"]+)",/g)].map(([, value]) => format(value))
 }
 
+function readNativeSources(directory) {
+  return readdirSync(directory, { withFileTypes: true }).map(entry => {
+    const file = new URL(entry.name + (entry.isDirectory() ? '/' : ''), directory)
+    return entry.isDirectory() ? readNativeSources(file) : entry.name.endsWith('.rs') ? readFileSync(file, 'utf8') : ''
+  }).join('\n')
+}
+
 function requiredMessages() {
   const required = new Set([...advancedGroups, ...Object.values(runtimeHighlights)])
   const stats = new ShaderStats()
@@ -256,8 +263,7 @@ function requiredMessages() {
   for (const match of settings.matchAll(/(?:label: |untested\("[^"]+", )"([^"]+)"/g)) required.add(match[1])
   for (const match of read('../src-tauri/src/runtimes.rs').matchAll(/detail: "([^"]+)"/g)) required.add(match[1])
   // Native diagnostics and status messages that reach the UI without a frontend literal.
-  const nativeSources = ['main', 'process', 'runtimes', 'pcsetup', 'save_import']
-    .map(name => read('../src-tauri/src/' + name + '.rs')).join('\n')
+  const nativeSources = readNativeSources(new URL('../src-tauri/src/', import.meta.url))
   for (const message of [
     "The driver's shader heap is raised for kovak.exe (fewer 0x887A0005 device resets).",
     "Missing shader-replace folder next to kovak.exe. Extract the full kovak-win64.zip archive (including shader-replace) into one folder.",

@@ -406,7 +406,7 @@ export default {
   "Forward": "Вперёд",
   "Found": "Найдено",
   "Found automatically when placed beside the launcher": "Определяется автоматически, если файл находится рядом с лаунчером",
-  "Found {0} foreign file(s) in shader-replace (Victory / ReVictory shader pack detected via .shader-pack-version). Foreign shader packs use a different layout and cause missing pipelines / a black 3D world.": "Сторонних файлов в shader-replace: {0}. По файлу .shader-pack-version обнаружен набор Victory / ReVictory. Шейдеры из других сборок имеют другую структуру и могут вызывать пропажу конвейеров и чёрный экран в игре.",
+  "Found {0} incompatible file(s) in shader-replace (.shader-pack-version detected). Mixed shader packs can cause missing pipelines or a black screen.": "В shader-replace найдено несовместимых файлов: {0} (обнаружен .shader-pack-version). Смешивание наборов шейдеров может привести к отсутствию конвейеров или чёрному экрану.",
   "Found {0} unrecognized extra file(s) in shader-replace. Clean them so only Project Kovak's shipped shaders remain.": "Лишних файлов в shader-replace: {0}. Удалите их, чтобы оставить только шейдеры из комплекта Project Kovak.",
   "Found {0} unrecognized file(s) in shader-replace ({1} foreign .dxil). Mixing shader packs can cause missing pipelines and a black screen.": "Неизвестных файлов в shader-replace: {0}, из них сторонних .dxil: {1}. Смешивание пакетов шейдеров может привести к отсутствию конвейеров и чёрному экрану.",
   "Frame generation": "Генерация кадров",

@@ -1,0 +1,11 @@
+[package]
+name = "kovak-config"
+description = "Launch profiles, environment precedence and inspectable process plans."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[lints]
+workspace = true

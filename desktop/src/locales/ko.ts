@@ -390,7 +390,7 @@ export default {
   "Forward": "앞으로",
   "Found": "찾음",
   "Found automatically when placed beside the launcher": "런처와 같은 폴더에 있으면 자동으로 찾습니다",
-  "Found {0} foreign file(s) in shader-replace (Victory / ReVictory shader pack detected via .shader-pack-version). Foreign shader packs use a different layout and cause missing pipelines / a black 3D world.": "shader-replace 폴더에 외부 파일이 {0}개 있습니다. .shader-pack-version 파일에서 Victory 또는 ReVictory 셰이더 팩이 감지되었습니다. 외부 팩은 파일 구성이 달라 일부 파이프라인이 누락되고 게임 화면이 검게 나옵니다.",
+  "Found {0} incompatible file(s) in shader-replace (.shader-pack-version detected). Mixed shader packs can cause missing pipelines or a black screen.": "shader-replace에서 호환되지 않는 파일 {0}개를 찾았습니다(.shader-pack-version 감지). 셰이더 팩을 혼합하면 파이프라인이 누락되거나 검은 화면이 나타날 수 있습니다.",
   "Found {0} unrecognized extra file(s) in shader-replace. Clean them so only Project Kovak's shipped shaders remain.": "shader-replace 폴더에 알 수 없는 파일이 {0}개 더 있습니다. Project Kovak에 포함된 셰이더만 남도록 정리하세요.",
   "Found {0} unrecognized file(s) in shader-replace ({1} foreign .dxil). Mixing shader packs can cause missing pipelines and a black screen.": "shader-replace에서 알 수 없는 파일 {0}개를 발견했습니다(외부 .dxil 파일 {1}개). 셰이더 팩을 섞으면 파이프라인이 누락되거나 검은 화면이 나타날 수 있습니다.",
   "Frame generation": "프레임 생성",

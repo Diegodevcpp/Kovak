@@ -1,0 +1,209 @@
+# Credits
+
+Project Kovak is derived from **VODKA**, by **skuza** and contributors ([source](https://github.com/skuza-oss/vodka)).
+
+Project Kovak is licensed under **GPL-3.0-or-later**. Third-party source retains its upstream notices. Publish each binary release alongside equivalent access to the complete corresponding source for that exact build at no additional charge, including its build scripts, shader sources, and launcher sources when applicable. See [LICENSE](LICENSE) and [GPLv3 section 6](https://www.gnu.org/licenses/gpl-3.0.html#section6).
+
+- **VIctory**, by Marvisak and contributors, provides the original Xbox Series compatibility layer. [VIctory](https://github.com/Marvisak/VIctory).
+- **XCL**, by ivall and contributors, served as a reference for title behavior. The resulting fixes were written in VIctory's code. [XCL](https://github.com/ivall/xcl).
+- **Darner**, by TrustNo1 and contributors, provided mouse and keyboard bindings, 1:1 mouse look, map and menu hooks, and post-processing shader/hook strips (`depth_of_field`, `vignette`, `aim_vignette`, `dark_edges`, originally by way of VIda and ZiZc3's VI-Patch) ported from `v2026.12.04.01`. Darner also provided the benchmark baseline. [Darner](https://git.gtahub.st/TrustNo1/Darner).
+- **larp (CNF build)** and its contributors provided the direct source base for this fork. [CNF-larp-GTA-6](https://github.com/roystonfernz21/CNF-larp-GTA-6).
+- **Community Enhanced larp** (`gamingwithhomie/larp`) and its contributors provided several ported correctness, stability, performance, and screen-effect toggles (save recovery, indirect-record validation, BC7 dictionary decoding, GPU buffer sync/readback, `Wait32BitValueX` mask, Chapter 1 hang fix, upload deduplication, VRAM/RT/query optimizations, and PR #591 screen-effect wiring). [gamingwithhomie/larp](https://github.com/gamingwithhomie/larp).
+- **VI-Ultrawide**, by outcome, provides ultrawide and any-resolution support with a scaled HUD (v0.1.9, built in as `engine/viewport`). [outcome/VI-Ultrawide](https://github.com/outcome/VI-Ultrawide).
+- **Universal MFG-Unlocker** (`dashdogy/MFG-Unlocker`), downloaded on demand with pinned SHA-256 verification by the launcher and `scripts/get-runtimes.ps1`, unlocks native Streamline DLSS Frame Generation on RTX 20/30/40 GPUs. [dashdogy/MFG-Unlocker](https://github.com/dashdogy/MFG-Unlocker).
+- **OceanDrive**, by SpaYco and contributors (GPL-3.0), provided async depth-tested geometry / depth-only / shadow / quad-mask PSO compilation, slow PSO stall diagnostics, Series S native TAAU upscaler fallback, and automatic NVIDIA shader-heap profile setup. [OceanDrive](https://oceanport.site/SpaYco/OceanDrive).
+- **Upstream `larpcity/larp`** contributors (GPL-3.0-or-later) provided dozens of ported CPU/GPU/DXR/shader/correctness improvements integrated across `v0.3.0`–`v0.4.0` (including `#930`, `#1017`, `#1092`, `#1127`, `#1140`, `#1400`, `#1403`, `#1418`, `#1432`, `#1436`, `#1437`, `#1444`, `#1447`, `#1459`, `#1465`, `#1477`, `#1526`, `#1549`, `#1585`, `#1640`, `#1679`, `#1684`, `#1700`, `#1712`, `#1713`, `#1716`, `#1717`, `#1719`, `#1735`, `#1755`, `#1769`, `#1774`, `#1818`, `#1820`, `#1837`, `#1860`, `#1864`, `#1874`, `#1965`, `#2458`, `#3096`, `#3121`, `#3145`, `#3251`, `#3531`). [larpcity/larp](https://github.com/larpcity/larp).
+- **GIMZZY** (`GimzzyLarpSrcV3.0.0`, GPL-3.0-or-later) provided the audio crackling fix suite (MMCSS `"Pro Audio"` + `THREAD_PRIORITY_TIME_CRITICAL`, x86_64 MXCSR FTZ+DAZ denormal flushing, 60 ms XMA decoded-ahead lead buffer, pooled XMA/Opus buffers, non-blocking refill, 50 ms dry-hold), RAM/VRAM leak & settle-hitch cures (`drivercache` NVIDIA DXCache working-set trimmer, `sweepfree`, `cardwait`, placed-view shape ring & descriptor normalization), GPU overlap/RT improvements (`sendprep`, `placeline`, `cullfirst`, `LARP_RT_FAST_TRACE`), and `larp-shader` passes (`meshexact`, `interphigh`, `f16native`).
+- **DropItLikeItsHot** (`RicerBoy/DropItLikeItsHot`, GPL-3.0-or-later), **MiniXS** (`Androtim/MiniXS`, GPL-3.0-or-later), and **Boxon** (`CaullenOmdahl/Boxon`, GPL-3.0-or-later) provided `LARP_FILLED_LEVELS` (`#764`), the `descriptor::remake` / `with_host_or_pending` fixes (`#469`/`#471`), 64-way address-striped `watch.rs` + 4 KiB dirty tracking + 2 MiB `cold_skip` + hybrid `frame.rs` spin-sleep + dynamic MMCSS `"Games"` worker boost (`MiniXS #482`).
+
+## Linux scripts
+
+Thanks to [XiRIseven](https://github.com/skuza-oss/vodka/pull/204) for the Proton launch flow, compiler source, Opus cross-build fixes and NVIDIA testing, [LarpCity](https://github.com/larpcity/larp) for the original Linux scripts, portastorta for independent build testing and theolindqvistcode for the Wine GPU and shader investigations ([#745](https://github.com/skuza-oss/vodka/pull/745), [#746](https://github.com/skuza-oss/vodka/pull/746)).
+
+## Additional source references
+
+The following original source references are retained here while product names and internal identifiers use Kovak. File paths refer to the current source layout.
+
+- `runtime/src/patches/first_person.rs`: See also larpcity/larp#490 for the horizontal 16:9 convention.
+- `runtime/src/hooks.rs`: unless disabled via `LARP_OPT_FENCE_WAIT=0` (`larpcity/larp#4477`).
+- `runtime/src/hooks.rs`: Call before the title runs. Ported from larpcity/larp v1.3.0 (#3179).
+- `runtime/src/hooks.rs`: Safety-net `WaitOnAddress` timeout in `fence_wait_detour` (LarpCity #5602).
+- `runtime/src/hooks.rs`: Ported from larpcity/larp#709 by deebsy, based on lobomfz/VIctory-xmem#466
+- `runtime/src/hooks.rs`: From SAS CNF LARP LAUNCHER 1.4.2 (SASKOMANDO, GPL-3.0, 3c3ed03; via larpcity/larp #3362):
+- `runtime/src/hooks.rs`: the crowd and traffic density sliders adjust ambient spawns live (larpcity #2563).
+- `runtime/src/main.rs`: Mods load before the title is mapped and started, as LarpCity's do.
+- `runtime/src/mods.rs`: starts. Ported from LarpCity's `apps/larp/src/mods.rs` (the `mods\`
+- `runtime/src/run.rs`: USB haptics (ported from larpcity/larp #1525/#1380/#1672): hooks into
+- `runtime/src/patches/weather.rs`: (<https://github.com/sov87/larp-weather-fix>, commit 4a675df,
+- `runtime/src/patches/weather.rs`: LarpCity PR #3715).
+- `engine/assets/src/texture.rs`: Multi-threaded row-band detile for large (>= 16 MiB) mips (`larpcity/larp#3635`).
+- `engine/assets/src/xma.rs`: instead of rescanning from `first_frame_bit` on every frame (LarpCity `#3828`).
+- `engine/title/src/hooks.rs`: The title's fence wait and its default comparison helper (`larpcity/larp#4477`).
+- `engine/title/src/hooks.rs`: back to a working spatial endpoint (ported from larpcity/larp v1.3.0, #3179).
+- `engine/title/src/hooks.rs`: From SAS CNF LARP LAUNCHER 1.4.2 (SASKOMANDO, GPL-3.0, 3c3ed03; via larpcity/larp #3362):
+- `engine/title/src/hooks.rs`: Ported from larpcity/larp v1.3.0 (#3179), same build.
+- `engine/title/src/hooks.rs`: SlyWater (kovak #930), from larpcity/larp #211. After taking the lock
+- `engine/title/src/hooks.rs`: `weather.rs`). Ported from sov87/larp-weather-fix & LarpCity PR #3715
+- `engine/renderer/build.rs`: (LarpCity PR #5691.)
+- `engine/renderer/d3d12ma/seh_guard.c`: via VGLALALA/vodka-rdna bbd26617. Keep the complete SEH frame in C:
+- `engine/renderer/d3d12ma/shim.cpp`: `larp_d3d12ma_relocate`, `crate::mips` `compact`), and those heaps empty. (LarpCity PR #5691.)
+- `engine/renderer/d3d12ma/shim.cpp`: or for those that answer nothing, the empty answer. (LarpCity PR #5691.)
+- `engine/renderer/d3d12ma/shim.cpp`: allocation that fails would. Zero otherwise. (LarpCity PR #5691.)
+- `engine/renderer/d3d12ma/shim.cpp`: (LarpCity PR #5691.)
+- `engine/renderer/d3d12ma/shim.cpp`: heap its count in `Heaps::taken`, given back with the piece. (LarpCity PR #5691.)
+- `engine/renderer/d3d12ma/shim.cpp`: back where it cannot be made. (LarpCity PR #5691.)
+- `engine/renderer/d3d12ma/shim.cpp`: placed here), the bytes taken in that heap, and the heap's size. (LarpCity PR #5691.)
+- `engine/renderer/d3d12ma/shim.cpp`: nothing is moved this time, and the next look tries again. (LarpCity PR #5691.)
+- `engine/renderer/d3d12ma/shim.cpp`: place, or `old` was not placed in a pool's heap. (LarpCity PR #5691.)
+- `engine/renderer/src/bufobj.rs`: `LARP_OBJECT_DIRECT=1` (opt-in, default off; LarpCity #5707): an
+- `engine/renderer/src/cardmem.rs`: (LarpCity PR #5691.)
+- `engine/renderer/src/cardmem.rs`: (LarpCity PR #5691.)
+- `engine/renderer/src/cardmem.rs`: (LarpCity PR #5691.)
+- `engine/renderer/src/cardmem.rs`: (LarpCity PR #5691.)
+- `engine/renderer/src/cardmem.rs`: (LarpCity PR #5691.)
+- `engine/renderer/src/cardmem.rs`: (LarpCity PR #5691.)
+- `engine/renderer/src/cardmem.rs`: (LarpCity PR #5691: compaction cadence hook.)
+- `engine/renderer/src/cardmem.rs`: (LarpCity PR #5691.)
+- `engine/renderer/src/cardmem.rs`: (LarpCity PR #5691.)
+- `engine/renderer/src/cardmem.rs`: (LarpCity PR #5691.)
+- `engine/renderer/src/cardmem.rs`: (LarpCity PR #5691: the margin is a thirty-second now.)
+- `engine/renderer/src/cardmem.rs`: LarpCity PR #5691: the streaming pressure.
+- `engine/renderer/src/descriptor.rs`: only as entries arrive, up to 10 MiB combined (larpcity/larp#4910).
+- `engine/renderer/src/descriptor/host.rs`: on RT resolves (vodka-rdna 1e96b93). Other drivers keep the probe.
+- `engine/renderer/src/draw.rs`: `HostList::id` for which `kept_ptrs`, `noted_pipelines`, and `kept_unk` apply (`larpcity/larp#4234`).
+- `engine/renderer/src/heapfeed.rs`: Shards (larpcity/larp#3859). Each title thread announces through one shard
+- `engine/renderer/src/heapfeed/direct.rs`: `LARP_HEAP_DIRECT=1` (opt-in, default off; LarpCity #5707, after Nipeno's
+- `engine/renderer/src/heaps.rs`: fixed-heap sizing of LarpCity PR #5692 (commit `15e0c686`), without the
+- `engine/renderer/src/heaps.rs`: of [`FIXED_TILE_HEAP`] apart from the buffers a frame makes (LarpCity
+- `engine/renderer/src/heaps.rs`: (LarpCity PR #5691.)
+- `engine/renderer/src/heaps.rs`: (LarpCity PR #5691.)
+- `engine/renderer/src/heaps.rs`: (LarpCity PR #5691.)
+- `engine/renderer/src/heaps.rs`: (LarpCity PR #5691: HEAP on a large card, SMALL_CARD_HEAP under 10 GiB.)
+- `engine/renderer/src/heaps.rs`: (LarpCity PR #5691.)
+- `engine/renderer/src/heaps.rs`: move) go to heaps of their own of [`FIXED_TILE_HEAP`] (LarpCity #5692, `15e0c686`); the
+- `engine/renderer/src/host.rs`: Adapted from VGLALALA/vodka-rdna b6572d08, via iceboerg00/larp-amd
+- `engine/renderer/src/host.rs`: (LarpCity #1162, Kelvaroq 0091/0099). Opt in with a positive MiB
+- `engine/renderer/src/host.rs`: is made (vodka-rdna 830c64b, 48f5910). The console DXGI shim
+- `engine/renderer/src/host.rs`: Before anything else has a static sampler (larpcity/larp #1858 + #3431).
+- `engine/renderer/src/host.rs`: Each arena buffer once: uploads share them (larpcity/larp#5399).
+- `engine/renderer/src/host.rs`: O(1) lookup by Arc pointer address (larpcity #4404) replacing O(N) Arc::ptr_eq scan.
+- `engine/renderer/src/host.rs`: Each arena buffer once: uploads share them (larpcity/larp#5399).
+- `engine/renderer/src/host.rs`: likewise ahead of the lists (larpcity/larp#5693).
+- `engine/renderer/src/host.rs`: (larpcity/larp#5693).
+- `engine/renderer/src/host.rs`: its caller maps (`crate::poolheap::map`) (larpcity/larp#5693).
+- `engine/renderer/src/host.rs`: copy (`LARP_HEAP_DIRECT=1`, `crate::heapfeed`; LarpCity #5707). `None`
+- `engine/renderer/src/host.rs`: once (larpcity/larp#5399).
+- `engine/renderer/src/host.rs`: itself is unchanged (larpcity/larp#5399).
+- `engine/renderer/src/indirect.rs`: Adapted from larpcity/larp via KleynArt's #601. Read the real clamp
+- `engine/renderer/src/list/thin/adapt.rs`: Why: testers' A/Bs of the deferral (larpcity/larp#2837) split by machine.
+- `engine/renderer/src/mips.rs`: does not stall on D3D12MA::CreateResource (larpcity #3092).
+- `engine/renderer/src/mips.rs`: Adapted from larpcity/larp#5698, including Project Kovak's GPU detile ops.
+- `engine/renderer/src/mips.rs`: (LarpCity PR #5691: heap compaction.)
+- `engine/renderer/src/mips.rs`: (LarpCity PR #5691: heap compaction.)
+- `engine/renderer/src/mips.rs`: larpcity #3035): avoids acquiring the global `MIPS` mutex on every split
+- `engine/renderer/src/mips.rs`: and only walk their heaps under memory pressure (LarpCity PR #5691).
+- `engine/renderer/src/mips.rs`: Compaction. (LarpCity PR #5691.)
+- `engine/renderer/src/mips.rs`: (larpcity/larp#5698), without deferring a mark past a later upload.
+- `engine/renderer/src/ownedslab.rs`: Adapted from larpcity/larp#5400. Retain the heap on the resource
+- `engine/renderer/src/pager.rs`: title's pager lock (`larpcity/larp#3746`).
+- `engine/renderer/src/pager.rs`: (LarpCity PR #5691.)
+- `engine/renderer/src/pager.rs`: (LarpCity PR #5691: the elastic budget.)
+- `engine/renderer/src/pipeline/compiler_guard.rs`: VGLALALA/vodka-rdna bbd26617 (v1.2.3). Only the D3D12 call is in SEH.
+- `engine/renderer/src/pipeline/host.rs`: Pre-cast `IUnknown` handles so `State::bind` skips COM `QueryInterface` per switch (`larpcity/larp#4234`).
+- `engine/renderer/src/pipeline/make.rs`: of the front; else the front one (larpcity/larp#4434: -14% cold CPU).
+- `engine/renderer/src/pipeline/make.rs`: vodka-rdna 830c64b / 66a9a94 and VGLALALA/vodka-rdna #27. The breakable-glass
+- `engine/renderer/src/pipeline/make.rs`: past `steady` exit once the hold ends (`larpcity/larp`).
+- `engine/renderer/src/pipeline/manifest.rs`: Ported from LarpCity (`gamingwithhomie69/larpcity` `pipeline/manifest.rs`,
+- `engine/renderer/src/pipeline/samplers.rs`: skin (larpcity/larp #1858, #3431; gamingwithhomie/larp #1554, #1607).
+- `engine/renderer/src/pipeline/samplers.rs`: (25 from larpcity/larp #1858 + 2 pixel-shader samplers from #3431).
+- `engine/renderer/src/poolheap.rs`: (larpcity/larp#5693).
+- `engine/renderer/src/poolheap.rs`: ([`map`]) (larpcity/larp#5693).
+- `engine/renderer/src/poolheap.rs`: (larpcity/larp#5693). `None`: it is made with memory of its own.
+- `engine/renderer/src/poolheap.rs`: bytes (on 64 KiB) (larpcity/larp#5693).
+- `engine/renderer/src/poolheap.rs`: Console byte span and per-page sub-ranges (`larpcity/larp#1816`).
+- `engine/renderer/src/poolheap.rs`: Issue #215 / larpcity #1816 (hasmangreg, ivorycrayon): two alias-pool members
+- `engine/renderer/src/poolheap.rs`: (larpcity/larp#5693).
+- `engine/renderer/src/poolheap.rs`: larpcity #3789 / #4650: the pool's members are the title's render targets and
+- `engine/renderer/src/poolheap.rs`: LarpCity does since v1.3.1-rc.2 (`LARP_RESIDENCY_ALIAS_POOL`, default on, `0`
+- `engine/renderer/src/poolheap.rs`: (`LARP_ALIAS_OVERLAP_LIMIT`: unset or anything but `0` is on; issue #215 / larpcity #1816).
+- `engine/renderer/src/poolheap.rs`: Ported from larpcity/larp#5693.
+- `engine/renderer/src/queue.rs`: Ported from LarpCity PR #5706 (GPL-3.0-or-later), adapted to Project Kovak's
+- `engine/renderer/src/queue.rs`: including a queue waiting on its first fence (vodka-rdna 66a9a94).
+- `engine/renderer/src/rt.rs`: for its first build (vodka-rdna 48c2cb4, SousaTrashBin 747eec1).
+- `engine/renderer/src/shader_cache.rs`: even when the environment is identical (vodka-rdna 48f5910).
+- `engine/renderer/src/shader_replace.rs`: #939 (ly05010419, LarpCity #5603): only bypass the Blackwell workaround
+- `engine/renderer/src/shadow.rs`: Lock-free hint: true whenever `dirty` may be non-empty (LarpCity #5646).
+- `engine/renderer/src/shadow.rs`: Lock-free fast-path hints for [`card_dirty`] (LarpCity #5646): avoids
+- `engine/renderer/src/shadow.rs`: `active_sent` hints (LarpCity #5646). Caller must serialize per-card
+- `engine/renderer/src/shadow.rs`: finds it set again at the next one ([`card_sweep_due`], LarpCity #5646).
+- `engine/renderer/src/shadow.rs`: card_dirty takes its lock-free O(1) fast path (LarpCity #5646).
+- `engine/renderer/src/shadow.rs`: ported from LarpCity PR #5646.
+- `engine/renderer/src/shadow/objdirect.rs`: `LARP_OBJECT_DIRECT=1` (opt-in, default off; LarpCity #5707, after Nipeno's
+- `engine/renderer/src/submitahead.rs`: Ported from LarpCity PR #5706 (`LARP_SUBMIT_AHEAD`, GPL-3.0-or-later) and
+- `engine/renderer/src/texevents.rs`: its own, or not made yet). (LarpCity PR #5691.)
+- `engine/renderer/src/texevents.rs`: (LarpCity PR #5691: heap compaction.)
+- `engine/renderer/src/texevents.rs`: (LarpCity PR #5691: heap compaction.)
+- `engine/renderer/src/texevents.rs`: (LarpCity PR #5691: heap compaction.)
+- `engine/renderer/src/texevents.rs`: (LarpCity PR #5691.)
+- `engine/renderer/src/texevents.rs`: the registry lock (larpcity/larp#5698).
+- `engine/renderer/src/texevents.rs`: (larpcity/larp#5399).
+- `engine/renderer/src/texevents.rs`: lock (larpcity/larp#5399).
+- `engine/renderer/src/texevents.rs`: (larpcity/larp#5399)
+- `engine/renderer/src/texheap.rs`: LarpCity PR #5691: heap compaction.
+- `engine/renderer/src/texheap.rs`: (LarpCity PR #5691: heap compaction.)
+- `engine/renderer/src/texheap.rs`: (LarpCity PR #5691: heap compaction.)
+- `engine/renderer/src/texheap.rs`: (LarpCity PR #5691: heap compaction.)
+- `engine/renderer/src/texheap.rs`: (LarpCity PR #5691: heap compaction.)
+- `engine/renderer/src/texheap.rs`: [`compaction_wanted`]'s free space, in heaps. (LarpCity PR #5691.)
+- `engine/renderer/src/texheap.rs`: LarpCity PR #5691: heap compaction.
+- `engine/renderer/src/texheap.rs`: LarpCity PR #5691: heap compaction.
+- `engine/renderer/src/texheap.rs`: (LarpCity PR #5691.)
+- `engine/renderer/src/watch.rs`: (LarpCity #5646: `asked_any`).
+- `engine/renderer/src/watch.rs`: guarded (LarpCity #5646: `writes_into`, zero steady-state allocations on
+- `engine/renderer/src/watch.rs`: (LarpCity #5646, adapted to the sharded journal + `AHEAD` ranges).
+- `engine/services/src/lib.rs`: Ported from larpcity/larp v1.3.0 (#3179): rescues the title's spatial audio setup when the
+- `engine/services/src/modules/apu.rs`: Signalled results done and not yet dequeued (LarpCity `#3858`).
+- `engine/services/src/modules/audio.rs`: Within-packet frame index for O(1) sequential XMA reads (LarpCity `#3828`).
+- `engine/services/src/modules/dstorage.rs`: 4 priority classes: -1=Low(0), 0=Normal(1), 1=High(2), 2=Realtime(3) (larpcity #4014).
+- `engine/services/src/modules/gameinput.rs`: dynamic light bar and USB PadHaptics hooks (ported from larpcity/larp
+- `engine/services/src/modules/gameinput.rs`: PlayStation pads (larpcity/larp#875); `true` when a pad was told to.
+- `engine/services/src/modules/gameinput.rs`: fallback; larpcity/larp#1525).
+- `engine/services/src/modules/gameinput/haptics.rs`: live F10 setting in LarpCity; Project Kovak sets it at start
+- `engine/services/src/modules/gameinput/haptics.rs`: live F10 setting in LarpCity; Project Kovak sets it at start
+- `engine/services/src/modules/gameinput/haptics.rs`: live F10 setting in LarpCity; Project Kovak sets it at start
+- `engine/services/src/modules/gameinput/mnk.rs`: As in larpcity/larp #1579, a complete sweep takes 800 ms.
+- `engine/services/src/modules/gameinput/playstation.rs`: live F10 setting in LarpCity; Project Kovak sets it at start
+- `engine/services/src/modules/gameinput/playstation.rs`: live F10 setting in LarpCity; Project Kovak sets it at start
+- `engine/services/src/modules/gameinput/playstation.rs`: live F10 setting in LarpCity; Project Kovak sets it at start
+- `engine/services/src/modules/gameinput/playstation.rs`: ported (Project Kovak's map hooks differ from LarpCity's
+- `engine/services/src/modules/gameinput/sdl.rs`: stand aside (larpcity/larp's docs: "Not with SDL3.dll").
+- `engine/services/src/modules/gameinput/taps.rs`: Ported from larpcity/larp, commit a5be5808 (GPL-3.0-or-later).
+- `engine/services/src/modules/gameinput/taps.rs`: From larpcity/larp#3596 (mihalij).
+- `engine/services/src/modules/gameinput/taps.rs`: From the review of larpcity/larp#3364 (byburak3525): a keyboard tap at
+- `engine/services/src/runtime.rs`: The `SizeOfImage` of the image mapped at `base` (from larpcity/larp#1525).
+- `engine/services/src/spatial_fallback.rs`: Adapted from larpcity/larp v1.3.0 (#3179 and #3794).
+- `engine/loader/src/console_insn.rs`: How many reads of an `Answers` slot before re-checking Windows (larpcity #4362).
+- `engine/loader/src/console_insn.rs`: (`larpcity/larp#4648`).
+- `engine/translation/src/emit/bitcode/opt.rs`: LarpCity `#1723`).
+- `engine/translation/src/emit/bitcode/opt.rs`: unconditional chains (`a: Br(b)` into `a`) (`larpcity/larp#3758`).
+- `engine/translation/src/emit/by_hash/code.rs`: LarpCity #5225. Backported by MarkPorohnja in Project Kovak #902.
+- `engine/translation/src/emit/by_hash/whole.rs`: VGLALALA/vodka-rdna #39 (c72843e4).
+- `engine/translation/src/emit/lower.rs`: the AMD-only forms below are on then. From larpcity/larp's AMD builds.
+- `engine/translation/src/emit/lower.rs`: stages of a graphics pipeline (`super::shader::USER_ZERO`, LarpCity #2811); compute programs
+- `engine/translation/src/emit/lower.rs`: to nearest (ported from `larpcity/larp` #3251).
+- `engine/translation/src/emit/lower.rs`: it soon after (ported from `larpcity/larp` #3251; fixes 4x4 SSR squares).
+- `engine/translation/src/emit/lower.rs`: The largest exponent field [`Lower::rcp_rounded`] corrects (`larpcity/larp` #3251).
+- `engine/translation/src/emit/shader.rs`: same rows read at an unknown row are always right. Ported from LarpCity #2811.
+- `engine/translation/tests/shadow_atlas.rs`: vodka-rdna keeps no replacement shader sources (they come from Project Kovak's release).
+- `engine/translation/tests/shadow_atlas.rs`: the leader's bit from the other lanes' prefix counts (larpcity/larp #3958).
+- `engine/translation/tests/shadow_atlas.rs`: vodka-rdna uses the release pack.
+- `desktop/src-tauri/src/pcsetup.rs`: LarpCity install.
+- `desktop/src-tauri/src/pcsetup.rs`: Audits `dir` for foreign shader-pack files (e.g. Victory/ReVictory or LarpCity packs
+- `desktop/src-tauri/src/pcsetup.rs`: Saves from LarpCity
+- `desktop/src-tauri/src/pcsetup.rs`: LarpCity's data folders: `%LOCALAPPDATA%\larp\data`, the folders its
+- `desktop/src-tauri/src/process.rs`: files (such as Victory/ReVictory or LarpCity shader packs) are mixed into
+- `linux/build.sh`: Based on XiRIseven's #204 and LarpCity's Linux scripts.
+- `linux/common.sh`: Shared by run.sh and setup.sh. Adapted from XiRIseven's #204 and LarpCity.
+- `resources/shaders/replace/191ecaed66eea3b1.compute.hlsl`: jstBRA (larpcity/larp #5603, 9e7b1c3c48) and ly05010419 (VODKA #939). The tile list is R32_UINT, so
+- `resources/shaders/replace/trace_shadow_rays.hlsli`: Vector loads and cached view shifts by ZerefDragnee1l (larpcity/larp #3765), via recompdev/tequila
+- `resources/shaders/replace/trace_shadow_rays.hlsli`: (larpcity/larp #3958) so DXC cannot split the allocation mask across the two branch arms.
