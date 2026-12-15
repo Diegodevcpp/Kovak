@@ -3,17 +3,25 @@
 
 use std::sync::{Condvar, Mutex};
 use std::thread::{self, ThreadId};
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 pub(super) struct Refill {
-    owner: Mutex<Option<ThreadId>>,
+    state: Mutex<Gate>,
     done: Condvar,
+}
+
+struct Gate {
+    owner: Option<ThreadId>,
+    generation: u64,
 }
 
 impl Refill {
     pub(super) const fn new() -> Self {
         Self {
-            owner: Mutex::new(None),
+            state: Mutex::new(Gate {
+                owner: None,
+                generation: 0,
+            }),
             done: Condvar::new(),
         }
     }
@@ -29,31 +37,75 @@ impl Refill {
         if let Some(result) = take() {
             return result;
         }
-        let permit = self.begin(limit);
-        // Recheck even after a timeout: a piece may have been returned.
-        if let Some(result) = take() {
-            return result;
+        let started = Instant::now();
+        let me = thread::current().id();
+        let mut state = self.state.lock().unwrap_or_else(|e| e.into_inner());
+        loop {
+            let observed = state.generation;
+            drop(state);
+            // Returned pieces can satisfy this request while a slow driver
+            // call still owns heap growth. Run every pool check outside
+            // the gate mutex, including COM reference-count operations.
+            if let Some(result) = take() {
+                // Pass the wakeup onward when the returned heap has room
+                // for more waiters, without taking over its growth permit.
+                self.done.notify_one();
+                return result;
+            }
+            state = self.state.lock().unwrap_or_else(|e| e.into_inner());
+            if state.owner.is_none() {
+                state.owner = Some(me);
+                drop(state);
+                let _permit = Permit(self);
+                // An allocator return racing the ownership handoff may
+                // have avoided the driver call. Preserve that opportunity.
+                return take().unwrap_or_else(grow);
+            }
+            if state.owner == Some(me) {
+                return None;
+            }
+            let Some(left) = limit
+                .checked_sub(started.elapsed())
+                .filter(|left| !left.is_zero())
+            else {
+                return None;
+            };
+            // A return or permit release between the pool check and this
+            // lock is observable even if its notification arrived early.
+            if state.generation != observed {
+                continue;
+            }
+            let (next, _) = self
+                .done
+                .wait_timeout(state, left)
+                .unwrap_or_else(|e| e.into_inner());
+            state = next;
         }
-        // A timeout or driver callback uses the caller's committed-buffer
-        // fallback. Never race another full heap or change its failure state.
-        let _owner = permit?;
-        grow()
+    }
+
+    /// Publish reusable pool space. The rendezvous prevents a notification
+    /// slipping between a waiter's final pool check and its condvar sleep.
+    /// Call this after dropping the pool lock, including on early returns.
+    pub(super) fn notify_space(&self) {
+        let mut state = self.state.lock().unwrap_or_else(|e| e.into_inner());
+        state.generation = state.generation.wrapping_add(1);
+        self.done.notify_all();
     }
 
     pub(super) fn begin(&self, limit: Duration) -> Option<Permit<'_>> {
         let me = thread::current().id();
-        let owner = self.owner.lock().unwrap_or_else(|e| e.into_inner());
-        if *owner == Some(me) {
+        let state = self.state.lock().unwrap_or_else(|e| e.into_inner());
+        if state.owner == Some(me) {
             return None;
         }
-        let (mut owner, _) = self
+        let (mut state, _) = self
             .done
-            .wait_timeout_while(owner, limit, |o| o.is_some())
+            .wait_timeout_while(state, limit, |state| state.owner.is_some())
             .unwrap_or_else(|e| e.into_inner());
-        if owner.is_some() {
+        if state.owner.is_some() {
             return None;
         }
-        *owner = Some(me);
+        state.owner = Some(me);
         Some(Permit(self))
     }
 }
@@ -62,10 +114,17 @@ pub(super) struct Permit<'a>(&'a Refill);
 
 impl Drop for Permit<'_> {
     fn drop(&mut self) {
-        *self.0.owner.lock().unwrap_or_else(|e| e.into_inner()) = None;
+        let mut state = self.0.state.lock().unwrap_or_else(|e| e.into_inner());
+        state.owner = None;
+        state.generation = state.generation.wrapping_add(1);
+        drop(state);
         self.0.done.notify_one();
     }
 }
+
+#[cfg(test)]
+#[path = "refill/space_tests.rs"]
+mod space_tests;
 
 #[cfg(test)]
 mod tests {

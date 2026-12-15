@@ -1,17 +1,27 @@
 //! Exercise the real CLI without a game, GPU device, or local settings files.
 use std::path::{Path, PathBuf};
 use std::process::{Command, Output};
+use std::sync::atomic::{AtomicU64, Ordering::Relaxed};
 
 struct Scratch(PathBuf);
 impl Scratch {
     fn new() -> Self {
-        let dir = std::env::temp_dir().join(format!(
-            "kovak-benchmark-cli-{}-{}",
-            std::process::id(),
-            std::time::UNIX_EPOCH.elapsed().unwrap().as_nanos()
-        ));
-        std::fs::create_dir(&dir).unwrap();
-        Self(dir)
+        // Windows' wall clock can return the same timestamp to parallel
+        // tests. Add an atomic sequence and never reuse an existing path.
+        static NEXT: AtomicU64 = AtomicU64::new(0);
+        let stamp = std::time::UNIX_EPOCH.elapsed().unwrap().as_nanos();
+        for _ in 0..128 {
+            let dir = std::env::temp_dir().join(format!(
+                "kovak-benchmark-cli-{}-{stamp}-{}",
+                std::process::id(), NEXT.fetch_add(1, Relaxed)
+            ));
+            match std::fs::create_dir(&dir) {
+                Ok(()) => return Self(dir),
+                Err(error) if error.kind() == std::io::ErrorKind::AlreadyExists => continue,
+                Err(error) => panic!("creating CLI fixture: {error}"),
+            }
+        }
+        panic!("cannot reserve a fresh CLI fixture directory");
     }
     fn file(&self, name: &str) -> PathBuf {
         self.0.join(name)

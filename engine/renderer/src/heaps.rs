@@ -458,6 +458,9 @@ fn grow(device: &ID3D12Device, kind: Kind, len: u64) -> Option<(ID3D12Heap, usiz
 /// Gives a placed buffer's piece back ([`put_back`]), counted.
 fn give(kind: Kind, heap: usize, at: u64, len: u64) {
     put_back(kind, heap, at, len);
+    if kind == Kind::Upload && crate::perf_flags::heap_grow_one() {
+        UPLOAD_GROWTH.notify_space();
+    }
     COUNT[1].fetch_add(1, Ordering::Relaxed);
 }
 

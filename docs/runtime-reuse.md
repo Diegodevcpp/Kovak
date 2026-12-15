@@ -48,3 +48,22 @@ rustc -O --edition 2024 engine/pipelines/benches/runtime_reuse.rs -o target/runt
 It checks queue output equivalence before timing. The queue case includes cold metadata construction, promotion, repeated bumps, and drain. The I/O case compares 100 warm-OS-cache reads of a generated 256 KiB file plus a checksum against memory hits; it includes an owned payload copy, even though the new pipeline reload path can share the Arc directly. The checksum is a simple stand-in, not a shader translation benchmark.
 
 The final local comparison, after build processes finished, recorded 113,334 retained deque references versus 10,000 unique queue entries. It showed slower cold queue construction/drain (1.237 ms versus 2.522 ms), while 100 repeated validated reads fell from 7.242 ms to 0.522 ms including an owned copy. The shared-result path took 0.006 ms for those 100 calls; that measures coordination overhead without a payload copy, not game frame time. These synthetic cases show both benefits and costs. Measure gameplay separately with the frame-capture tools before making frame-time claims.
+
+## Upload refill and texture retirement
+
+An upload allocator waiting for heap growth now rechecks reusable space when another buffer returns its pages. This can satisfy the request while the original creator remains inside a slow driver call. The creator retains exclusive growth ownership; a waiter never starts another heap for that event. A generation counter closes the gap between the final pool check and condvar sleep. Pool checks, COM reference operations, and heap creation execute outside the refill mutex. The existing deadline, recursive-creator fallback, and hard refusals remain in effect. Returns notify after the pool lock has been released.
+
+Threaded tests hold the creator's permit while returning space, verify that one and multiple waiters complete, and force a notification into the final-check/sleep gap. Other tests cover spurious notifications, creator panics, timeout rechecks, and checking the pool without holding the gate mutex. An uncontended upload return now has an additional small mutex/notification cost; the benefit targets waiting behind heap growth.
+
+Texture free-space credits now combine adjacent drops with the same submission/frame stamps and keep an exact running byte total. Ordered stamps expire from the front rather than scanning every retained texture record each frame. Both GPU completion and the frame grace must still be satisfied. If stamps arrive out of order, filtering preserves the exact eligibility predicate and returns to prefix expiration once the remaining records are ordered. Wide accounting prevents byte-total wrap, and checked frame subtraction avoids overflowing the grace-period calculation.
+
+This changes accounting for pending retirement, not actual resource release or GPU fence ownership. The host still controls the lifetime of every texture and heap. Tests compare 100,000 ordered/disordered events against independent records, including frame resets, partially completed submissions, zero-byte drops, and large totals.
+
+The standalone accounting comparison checks equal credits at every frame:
+
+```powershell
+rustc -O --edition 2024 engine/renderer/benches/mip_retirement.rs -o target/mip-retirement-bench.exe
+.\target\mip-retirement-bench.exe
+```
+
+Final local CPU timings across 1,000 synthetic frames were 0.666 ms to 0.142 ms at 64 drops/frame, 12.594 ms to 3.050 ms at 1,024 drops/frame, and 1.683 ms to 0.755 ms for a disordered 64-drop stream. They exclude GPU execution and do not establish gameplay FPS gains.

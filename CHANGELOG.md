@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Wake upload allocators when reusable heap space returns, including while another thread remains inside heap creation. Generation checks prevent lost notifications; pool checks and driver calls run outside the refill mutex.
+- Batch pending texture-retirement credits by submission/frame, maintain exact running totals, and expire ordered prefixes instead of rescanning every texture each frame. Out-of-order timestamps use an exact filtering fallback.
 - Replaced duplicate pipeline queue entries with keyed FIFO lanes, constant-time promotion/bumping via validated slot hints, and immediate removal after inline claims. Priority tiers and shader-conflict lookahead remain in effect.
 - Added a bounded decoded-shader RAM cache with per-key load sharing, LRU eviction, failure retry, panic wakeups, and RAM/commit-pressure hysteresis. `KOVAK_SHADER_MEMORY_MB=0` disables it.
 - Shared immutable DXIL directly during post-warmup pipeline reloads instead of rebuilding owned shader snapshots and copying the code again.
