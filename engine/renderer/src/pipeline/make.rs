@@ -2084,7 +2084,8 @@ fn total_ram_gib() -> Option<u64> {
 
 // upstream GPU fork 830c64b / 66a9a94 and upstream GPU fork #27. The breakable-glass
 // prepass crashes amdxc64 on RX 9000, but omitting it can cause black or
-// flickering car glass on RX 6000/7000. Offline and live PSOs share this gate.
+// flickering car glass on RX 7000. RDNA 2 also faults during startup
+// compilation (vodka-rdna #41, #47). Offline and live PSOs share this gate.
 static GLASS_SAFE: AtomicBool = AtomicBool::new(false);
 
 /// Called for the selected AMD adapter before starting pipeline workers.
@@ -2097,11 +2098,7 @@ fn glass_safe_device(device: u32) -> bool {
     // range also contains USB controllers and Instinct accelerators.
     matches!(
         device,
-        0x73A5 | 0x73AF | 0x73BF // Navi 21
-        | 0x73DF // Navi 22
-        | 0x73EF | 0x73FF // Navi 23
-        | 0x7424 | 0x743F // Navi 24
-        | 0x744C // Navi 31
+        0x744C // Navi 31
         | 0x747E // Navi 32
         | 0x73F0 | 0x7480 | 0x7483 | 0x7499 | 0x749F // Navi 33
     )
@@ -2633,11 +2630,11 @@ mod tests {
 
     #[test]
     fn glass_prepass_defaults_to_known_radeon_rx_devices() {
-        for id in [0x73BF, 0x73DF, 0x73EF, 0x743F, 0x744C, 0x747E, 0x7480, 0x73F0] {
+        for id in [0x744C, 0x747E, 0x7480, 0x73F0] {
             assert!(glass_safe_device(id), "{id:#06x}");
         }
-        // Unset, APU, RDNA 1, USB, Instinct, unknown, RX 9070 and RX 9060.
-        for id in [0, 0x164E, 0x731F, 0x73A4, 0x7408, 0x74A1, 0x74FF, 0x7550, 0x7590] {
+        // Unset, APU, RDNA 1/2, USB, Instinct, unknown and RDNA 4.
+        for id in [0, 0x164E, 0x731F, 0x73A4, 0x73BF, 0x73DF, 0x73EF, 0x743F, 0x7408, 0x74A1, 0x74FF, 0x7550, 0x7590] {
             assert!(!glass_safe_device(id), "{id:#06x}");
         }
     }

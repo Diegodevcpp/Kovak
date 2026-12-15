@@ -1,7 +1,12 @@
 # Changelog
 
-## Unreleased
+## 1.1.0
 
+- Improved memory-pressure recovery: streaming may reach level 4 above the effective VRAM budget, empty fixed-tile heaps become reclaimable, and over-budget spares retire after one second.
+- Limited small-card buffer-copy slab slack to 16 MiB, stopped growing local slabs under pressure, and moved replaced heap destruction outside the slab lock. Existing free slab space remains usable; shared-memory slabs keep their separate budget.
+- Ported vodka-rdna's program-specific RDNA 2 non-uniform descriptor fix and included GPU generation in shader and warm-pipeline cache keys.
+- Corrected RX 7600M XT classification and disabled the faulting glass prepass by default on RDNA 2. `KOVAK_AMD_GLASS_PREPASS` remains available for driver testing.
+- These AMD paths have regression coverage; gameplay FPS gains have not been measured. See `docs/amd.md` for scope and attribution.
 - Added opt-in runtime frame capture with bounded background writing and timed finalization.
 - Added `kovak benchmark` validation, summaries, JSON/timeline/hitch exports, and quality-aware comparison/regression gates.
 - Replaced duplicated shader dominator analysis with a shared hybrid bit-vector/semidominator engine.

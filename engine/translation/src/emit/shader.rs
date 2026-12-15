@@ -5,6 +5,8 @@
 use super::bitcode::{Attr, Md, Module, Ty, V};
 use super::container::{self, Binding, Psv, SigElement};
 
+mod nonuniform;
+
 #[cfg(test)]
 thread_local! {
     /// `(sampler, nonuniform)` of each view-heap handle made on this thread
@@ -746,6 +748,8 @@ impl Shader {
         nonuniform: bool,
         props: (u32, u32),
     ) -> V {
+        // Keep the per-lane index before any first-lane scalarization.
+        let nonuniform = nonuniform::for_index(index, nonuniform);
         let index = if self.pixel
             && !nonuniform
             && !matches!(index, V::Const(_))

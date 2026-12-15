@@ -42,6 +42,24 @@ const LARGEST: u64 = 1 << 20;
 const ALIGN: u64 = 1 << 16;
 /// What the heaps kept may hold past twice the copies alive.
 const SLACK: u64 = 64 << 20;
+const TIGHT_SLACK: u64 = 16 << 20;
+
+#[derive(Clone, Copy)]
+struct Growth {
+    allowed: bool,
+    slack: u64,
+}
+
+impl Growth {
+    const NORMAL: Self = Self { allowed: true, slack: SLACK };
+
+    fn for_budget(tight: bool, figures: Option<crate::cardmem::Figures>) -> Self {
+        Self {
+            allowed: figures.is_none_or(|f| f.used < if tight { f.target() } else { f.budget }),
+            slack: if tight { TIGHT_SLACK } else { SLACK },
+        }
+    }
+}
 
 /// The bytes of copies placed and alive, and of the heaps that hold them
 /// (with the one placed in now).
@@ -92,12 +110,12 @@ fn fit(next: u64, size: u64) -> Option<(u64, u64)> {
 
 /// Whether one more heap may be made for a copy of `size` bytes, with
 /// `live` bytes of copies alive and `kept` bytes of heaps kept.
-fn may_grow(live: u64, kept: u64, size: u64) -> bool {
+fn may_grow(live: u64, kept: u64, size: u64, slack: u64) -> bool {
     kept.saturating_add(HEAP)
         <= live
             .saturating_add(size)
             .saturating_mul(2)
-            .saturating_add(SLACK)
+            .saturating_add(slack)
 }
 
 /// The heap placed in now, and its next free offset.
@@ -118,7 +136,19 @@ impl<H: Clone> Slabs<H> {
     /// A heap and an offset in it, never placed before, for a buffer of
     /// `size` bytes, made by `make` if the last does not hold it; `None`
     /// for a copy to commit on its own.
+    #[cfg(test)]
     fn place(&mut self, size: u64, make: impl FnOnce() -> Option<H>) -> Option<(H, u64, Placed)> {
+        let mut retired = None;
+        self.place_with(size, Growth::NORMAL, &mut retired, make)
+    }
+
+    fn place_with(
+        &mut self,
+        size: u64,
+        growth: Growth,
+        retired: &mut Option<Now<H>>,
+        make: impl FnOnce() -> Option<H>,
+    ) -> Option<(H, u64, Placed)> {
         if size == 0 || size > LARGEST {
             return None;
         }
@@ -136,8 +166,9 @@ impl<H: Clone> Slabs<H> {
             return Some((n.heap.clone(), at, placed));
         }
         // The last heap is let go here: the copies in it hold it.
-        self.now = None;
-        if !may_grow(counts.live.load(Relaxed), counts.kept.load(Relaxed), bytes) {
+        *retired = self.now.take();
+        // Accounting stays conservative until the caller unlocks and drops it.
+        if !growth.allowed || !may_grow(counts.live.load(Relaxed), counts.kept.load(Relaxed), bytes, growth.slack) {
             return None;
         }
         let heap = make()?;
@@ -168,9 +199,25 @@ static SHARED_COUNTS: Counts = Counts {
 static SLABS: Mutex<Slabs<ID3D12Heap>> = Mutex::new(Slabs { counts: &COUNTS, now: None });
 static SHARED: Mutex<Slabs<ID3D12Heap>> = Mutex::new(Slabs { counts: &SHARED_COUNTS, now: None });
 
+/// Replace under the mutex; release the previous heap after unlocking.
+/// Driver heap destruction can take milliseconds.
+fn place_in<H: Clone>(
+    pool: &Mutex<Slabs<H>>,
+    size: u64,
+    growth: Growth,
+    make: impl FnOnce() -> Option<H>,
+) -> Option<(H, u64, Placed)> {
+    let mut retired = None;
+    let placed = pool.lock().unwrap_or_else(|e| e.into_inner())
+        .place_with(size, growth, &mut retired, make);
+    drop(retired);
+    placed
+}
+
 /// A fresh range for an owned copy, or None to commit on its own.
 pub(crate) fn place(size: u64) -> Option<(ID3D12Heap, u64, Placed)> {
-    SLABS.lock().unwrap_or_else(|e| e.into_inner()).place(size, || make(false))
+    let growth = Growth::for_budget(crate::cardmem::tight_budget(), crate::cardmem::figures());
+    place_in(&SLABS, size, growth, || make(false))
 }
 
 /// Adapted from upstream project#5400. Retain the heap on the resource
@@ -182,7 +229,7 @@ pub(crate) fn shadow_buffer(size: u64, shared: bool) -> Option<(windows::Win32::
         return None;
     }
     let (heap, offset, placed) = if shared {
-        SHARED.lock().unwrap_or_else(|e| e.into_inner()).place(size, || make(true))?
+        place_in(&SHARED, size, Growth::NORMAL, || make(true))?
     } else {
         place(size)?
     };
@@ -259,6 +306,69 @@ mod tests {
         assert!(!std::ptr::eq(&COUNTS, &SHARED_COUNTS));
         assert!(shadow_buffer(0, true).is_none());
         assert!(shadow_buffer(LARGEST + 1, false).is_none());
+    }
+
+    #[test]
+    fn local_pressure_limits_growth_without_touching_shared_memory() {
+        use crate::cardmem::Figures;
+        let f = Figures { budget: 8 << 30, system: 8 << 30, used: 8 << 30 };
+        let tight = Growth::for_budget(true, Some(f));
+        assert!(!tight.allowed);
+        assert_eq!(tight.slack, TIGHT_SLACK);
+        assert!(!Growth::for_budget(false, Some(Figures { used: f.budget + 1, ..f })).allowed);
+        assert!(Growth::for_budget(true, None).allowed);
+        assert!(Growth::NORMAL.allowed);
+        assert_eq!(Growth::NORMAL.slack, SLACK);
+        assert!(may_grow(0, 0, ALIGN, TIGHT_SLACK));
+        assert!(!may_grow(0, HEAP, ALIGN, TIGHT_SLACK));
+        assert!(may_grow(0, HEAP, ALIGN, SLACK));
+    }
+
+    #[test]
+    fn pressure_reuses_space_then_resumes_growth_without_reusing_ranges() {
+        let c = counts();
+        let pool = Mutex::new(Slabs { counts: c, now: None });
+        let stopped = Growth { allowed: false, slack: TIGHT_SLACK };
+        let mut placed = Vec::new();
+        placed.push(place_in(&pool, LARGEST, Growth::NORMAL, || Some(1)).unwrap());
+        for offset in 1..HEAP / LARGEST {
+            let p = place_in(&pool, LARGEST, stopped, || unreachable!()).unwrap();
+            assert_eq!((p.0, p.1), (1, offset * LARGEST));
+            placed.push(p);
+        }
+        assert!(place_in(&pool, LARGEST, stopped, || unreachable!()).is_none());
+        assert_eq!(c.kept.load(Relaxed), HEAP);
+        let fresh = place_in(&pool, LARGEST, Growth::NORMAL, || Some(2)).unwrap();
+        assert_eq!((fresh.0, fresh.1), (2, 0));
+        drop((fresh, placed, pool));
+        assert_eq!(c.live.load(Relaxed), 0);
+        assert_eq!(c.kept.load(Relaxed), 0);
+    }
+
+    #[test]
+    fn heap_retirement_releases_the_pool_lock_before_driver_destruction() {
+        #[derive(Clone)]
+        struct Heap { _probe: Arc<Probe> }
+        struct Probe {
+            pool: std::sync::Weak<Mutex<Slabs<Heap>>>,
+            dropped: Arc<std::sync::atomic::AtomicBool>,
+        }
+        impl Drop for Probe {
+            fn drop(&mut self) {
+                assert!(self.pool.upgrade().unwrap().try_lock().is_ok());
+                self.dropped.store(true, Relaxed);
+            }
+        }
+        let dropped = Arc::new(std::sync::atomic::AtomicBool::new(false));
+        let pool = Arc::new(Mutex::new(Slabs { counts: counts(), now: None }));
+        let heap = Heap { _probe: Arc::new(Probe { pool: Arc::downgrade(&pool), dropped: dropped.clone() }) };
+        for _ in 0..HEAP / LARGEST {
+            drop(place_in(&pool, LARGEST, Growth::NORMAL, || Some(heap.clone())).unwrap());
+        }
+        drop(heap);
+        assert!(!dropped.load(Relaxed));
+        assert!(place_in(&pool, LARGEST, Growth { allowed: false, slack: 0 }, || unreachable!()).is_none());
+        assert!(dropped.load(Relaxed));
     }
 
     #[test]

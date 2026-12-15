@@ -183,9 +183,20 @@ fn hash_source_normalized(hash: &mut blake3::Hasher, source: &str) {
 // Include the *effective* kill policy, which varies by Radeon generation
 // even when the environment is identical (upstream GPU fork 48f5910).
 pub(crate) fn hash_amd_settings(hash: &mut blake3::Hasher) {
-    if kovak_shader::emit::host_is_amd() {
+    hash_amd_policy(
+        hash,
+        kovak_shader::emit::host_is_amd(),
+        kovak_shader::emit::host_is_rdna2(),
+        kovak_shader::emit::kills_go_on_key().as_deref(),
+    );
+}
+
+fn hash_amd_policy(hash: &mut blake3::Hasher, amd: bool, rdna2: bool, kills: Option<&str>) {
+    if amd {
         hash.update(b"amd");
-        if let Some(value) = kovak_shader::emit::kills_go_on_key() {
+        // RDNA 2's per-lane descriptor policy differs even when kill overrides match.
+        hash.update(&[u8::from(rdna2)]);
+        if let Some(value) = kills {
             hash.update(b"KOVAK_KILLS_GO_ON=");
             hash.update(value.as_bytes());
             hash.update(&[0]);
@@ -706,6 +717,20 @@ fn decode(bytes: &[u8]) -> Option<HostShader> {
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn radeon_generation_and_kill_policy_cannot_share_cached_translations() {
+        let key = |amd, rdna2, kills| {
+            let mut hash = blake3::Hasher::new();
+            super::hash_amd_policy(&mut hash, amd, rdna2, kills);
+            hash.finalize()
+        };
+        let rdna2 = key(true, true, Some("all"));
+        assert_ne!(rdna2, key(true, false, Some("all")));
+        assert_ne!(rdna2, key(true, true, None));
+        assert_ne!(rdna2, key(false, false, None));
+        assert_eq!(key(false, true, Some("all")), key(false, false, None));
+    }
+
     use super::*;
 
     fn fixture() -> HostShader {

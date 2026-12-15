@@ -483,7 +483,7 @@ fn put_back(kind: Kind, heap: usize, mut at: u64, mut len: u64) {
         if !h.empty() {
             return;
         }
-        if kind == Kind::Card || retain {
+        if kind.on_card() || retain {
             h.empty_since = Some(crate::host::now_ms());
         }
         if retain && pool.heaps.iter().flatten().filter(|h| h.empty()).count() <= UPLOAD_LIMIT {
@@ -507,25 +507,49 @@ fn release(kind: Kind, released: Option<Heap>) {
     }
 }
 
-fn spare_idle(empty_since: Option<u64>, now: u64) -> bool {
-    empty_since.is_some_and(|since| now.saturating_sub(since) >= SPARE_IDLE_MS)
+/// Budget overflow applies on every card; target pressure on small cards.
+fn trim_idle_ms(tight: bool, figures: crate::cardmem::Figures) -> Option<u64> {
+    if figures.used > figures.budget {
+        Some(1_000)
+    } else if tight && figures.used >= figures.target() {
+        Some(SPARE_IDLE_MS)
+    } else {
+        None
+    }
 }
 
-/// Releases a cold, fully empty DEFAULT heap under local memory pressure.
-/// The pool lock covers the age check and removal, so a racing allocation
-/// either gets the heap and clears its age or searches for another one.
+fn spare_idle_for(empty_since: Option<u64>, now: u64, idle_ms: u64) -> bool {
+    empty_since.is_some_and(|since| now.saturating_sub(since) >= idle_ms)
+}
+
+#[cfg(test)]
+fn spare_idle(empty_since: Option<u64>, now: u64) -> bool {
+    spare_idle_for(empty_since, now, SPARE_IDLE_MS)
+}
+
+/// Remove only fully empty, continuously idle heaps under the pool lock.
+/// Release COM objects outside it so driver destruction cannot block
+/// allocations or returns. Fixed-tile RT heaps follow the same policy.
 pub(crate) fn trim_idle_card_spare() {
-    if !crate::cardmem::tight_budget() || !crate::cardmem::figures().is_some_and(|f| f.used >= f.target()) {
-        return;
-    }
+    let Some(figures) = crate::cardmem::figures() else { return };
+    let Some(idle_ms) = trim_idle_ms(crate::cardmem::tight_budget(), figures) else { return };
     let now = crate::host::now_ms();
-    let released = {
+    let mut released = Vec::new();
+    {
         let mut pools = pools();
-        pools[Kind::Card as usize].heaps.iter_mut()
-            .find(|h| h.as_ref().is_some_and(|h| spare_idle(h.empty_since, now)))
-            .and_then(Option::take)
-    };
-    release(Kind::Card, released);
+        for kind in [Kind::Card, Kind::CardTilesFixed] {
+            for slot in &mut pools[kind as usize].heaps {
+                if slot.as_ref().is_some_and(|h| h.empty() && spare_idle_for(h.empty_since, now, idle_ms))
+                    && let Some(heap) = slot.take()
+                {
+                    released.push((kind, heap));
+                }
+            }
+        }
+    }
+    for (kind, heap) in released {
+        release(kind, Some(heap));
+    }
 }
 
 #[cfg(test)]
@@ -572,6 +596,24 @@ mod tests {
         assert!(!spare_idle(Some(1_000), 1_000 + SPARE_IDLE_MS - 1));
         assert!(spare_idle(Some(1_000), 1_000 + SPARE_IDLE_MS));
         assert!(!spare_idle(Some(6_001), 6_001));
+    }
+
+    #[test]
+    fn budget_overflow_trims_both_large_and_small_cards_earlier() {
+        use crate::cardmem::Figures;
+        let mut f = Figures { budget: 8 << 30, system: 8 << 30, used: 0 };
+        assert_eq!(trim_idle_ms(true, f), None);
+        assert_eq!(trim_idle_ms(false, f), None);
+        f.used = f.target();
+        assert_eq!(trim_idle_ms(true, f), Some(SPARE_IDLE_MS));
+        assert_eq!(trim_idle_ms(false, f), None);
+        f.used = f.budget + 1;
+        assert_eq!(trim_idle_ms(true, f), Some(1_000));
+        assert_eq!(trim_idle_ms(false, f), Some(1_000));
+        assert!(!spare_idle_for(Some(100), 1_099, 1_000));
+        assert!(spare_idle_for(Some(100), 1_100, 1_000));
+        assert!(!spare_idle_for(None, u64::MAX, 1_000));
+        assert!(!spare_idle_for(Some(100), 99, 1_000));
     }
 
     #[test]
