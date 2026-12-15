@@ -11,6 +11,7 @@
 
 mod cache;
 mod jobs;
+pub mod execution;
 
 pub use cache::{Cache, CacheKey, Conversion};
 

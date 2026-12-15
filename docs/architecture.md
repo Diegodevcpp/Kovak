@@ -61,6 +61,8 @@ The desktop passes through named IPC adapters. `Launcher` owns settings serializ
 
 ## Conversion work
 
+The post-v1.0.0 shader graph engine, preparation queue, renderer stage index, and checked shader-cache repair are described in [runtime core changes](runtime-core-changes.md).
+
 `Converter` and existing content-addressed cache keys are unchanged. Cloned cache handles share an in-flight registry keyed by conversion identity. Concurrent misses for the same key wait for one producer, then read the completed artifact. Different keys remain independent. Weak registry entries are reclaimed, failed conversions can be retried, and write-then-rename publication keeps partial output out of the cache. `Cache::convert` reports cache reuse separately from new conversion work; `get_or_convert` remains compatible with existing callers.
 
 ## Validation

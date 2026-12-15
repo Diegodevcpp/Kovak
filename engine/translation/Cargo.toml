@@ -30,3 +30,7 @@ diagnostics = []
 
 [lints]
 workspace = true
+
+[[bench]]
+name = "control_flow"
+harness = false

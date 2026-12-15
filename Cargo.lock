@@ -225,6 +225,7 @@ dependencies = [
  "kovak-hle",
  "kovak-loader",
  "kovak-pe",
+ "kovak-pipeline",
  "kovak-shader",
  "kovak-tracy",
  "kovak-ultrawide",

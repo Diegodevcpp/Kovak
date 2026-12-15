@@ -4,6 +4,25 @@ use std::{
     sync::{Arc, Mutex, Weak},
 };
 
+/// Independently opened handles to one directory share the same job gates.
+/// Only weak references remain after all handles to a cache are closed.
+pub(crate) fn shared(root: &std::path::Path) -> Arc<Jobs> {
+    use std::path::PathBuf;
+    use std::sync::OnceLock;
+    static REGISTRY: OnceLock<Mutex<HashMap<PathBuf, Weak<Jobs>>>> = OnceLock::new();
+    let mut registry = REGISTRY
+        .get_or_init(Mutex::default)
+        .lock()
+        .unwrap_or_else(|e| e.into_inner());
+    if let Some(jobs) = registry.get(root).and_then(Weak::upgrade) {
+        return jobs;
+    }
+    registry.retain(|_, jobs| jobs.strong_count() != 0);
+    let jobs = Arc::new(Jobs::default());
+    registry.insert(root.to_path_buf(), Arc::downgrade(&jobs));
+    jobs
+}
+
 /// Cloned cache handles share work for the same conversion while unrelated
 /// inputs remain parallel. Weak entries never retain finished conversions.
 #[derive(Debug, Default)]

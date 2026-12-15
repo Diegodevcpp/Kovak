@@ -320,3 +320,57 @@ fn a_parked_pair_another_save_or_restore_shares_stays_two_scalars() {
         assert!(!instructions(&p, "s_mov_b32").is_empty(), "{name}");
     }
 }
+
+#[test]
+fn strongly_connected_loop_selection_matches_the_previous_reachability_search() {
+    fn reference(blocks: &[Block], inside: &[bool]) -> Option<(Vec<bool>, Vec<usize>)> {
+        let reach = |from: usize, forward: bool| {
+            let mut seen = vec![false; blocks.len()];
+            let mut stack = vec![from];
+            while let Some(b) = stack.pop() {
+                let successors = blocks[b].exit.successors();
+                let next = if forward { &successors[..] } else { &blocks[b].preds[..] };
+                for &n in next {
+                    if inside[n] && !seen[n] { seen[n] = true; stack.push(n); }
+                }
+            }
+            seen
+        };
+        let mut done = vec![false; blocks.len()];
+        for v in (0..blocks.len()).filter(|&v| inside[v]) {
+            if done[v] { continue; }
+            let (ahead, behind) = (reach(v, true), reach(v, false));
+            let region: Vec<bool> = ahead.iter().zip(&behind).map(|(a,b)| a & b).collect();
+            if !region[v] { continue; }
+            let members = (0..blocks.len()).filter(|&b| region[b]);
+            for b in members.clone() { done[b] = true; }
+            let entries: Vec<_> = members.filter(|&b| blocks[b].preds.iter().any(|&p| !region[p])).collect();
+            match entries.as_slice() {
+                [] => {}
+                &[header] => {
+                    let mut nested = region; nested[header] = false;
+                    if let Some(found) = reference(blocks, &nested) { return Some(found); }
+                }
+                _ => return Some((region, entries)),
+            }
+        }
+        None
+    }
+    let mut state = 0x1234_abcd_9988_eeffu64;
+    let mut random = || { state ^= state << 13; state ^= state >> 7; state ^= state << 17; state as usize };
+    for n in [1, 2, 5, 13, 32] {
+        for _ in 0..200 {
+            let mut blocks: Vec<_> = (0..n).map(|b| Block {
+                offset: b * 4, preds: Vec::new(), phis: Vec::new(), insts: Vec::new(),
+                exit: match random() % 3 {
+                    0 => Exit::End,
+                    1 => Exit::Jump(random() % n),
+                    _ => Exit::Branch { taken: random() % n, not_taken: random() % n },
+                }
+            }).collect();
+            link(&mut blocks);
+            let inside: Vec<_> = (0..n).map(|_| random() % 4 != 0).collect();
+            assert_eq!(multi_entry_loop(&blocks, &inside), reference(&blocks, &inside));
+        }
+    }
+}

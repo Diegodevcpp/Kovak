@@ -79,69 +79,14 @@ impl Graph {
                 s
             })
             .collect();
-        let mut seen = vec![false; n];
-        let mut post = Vec::new();
-        let mut stack = vec![(0usize, 0usize)];
-        seen[0] = true;
-        while let Some(top) = stack.last_mut() {
-            let (b, k) = *top;
-            top.1 += 1;
-            match succ[b].get(k) {
-                Some(&s) if !seen[s] => {
-                    seen[s] = true;
-                    stack.push((s, 0));
-                }
-                Some(_) => {}
-                None => {
-                    post.push(b);
-                    stack.pop();
-                }
-            }
-        }
-        post.reverse();
-        let order = post;
+        let graph = crate::control_flow::Graph::new(n, |b| succ[b].iter().copied());
+        let order = graph.reverse_postorder(0);
+        let idom = graph.immediate_dominators(0);
         let mut number = vec![NONE; n];
+        let mut preds = vec![Vec::new(); n];
         for (k, &b) in order.iter().enumerate() {
             number[b] = k;
-        }
-        let mut preds = vec![Vec::new(); n];
-        for &b in &order {
-            for &s in &succ[b] {
-                preds[s].push(b);
-            }
-        }
-        // Cooper, Harvey and Kennedy's iteration.
-        let mut idom = vec![NONE; n];
-        idom[0] = 0;
-        let mut changed = true;
-        while changed {
-            changed = false;
-            for &b in &order[1..] {
-                let mut new = NONE;
-                for &p in &preds[b] {
-                    if idom[p] == NONE {
-                        continue;
-                    }
-                    if new == NONE {
-                        new = p;
-                        continue;
-                    }
-                    let (mut x, mut y) = (p, new);
-                    while x != y {
-                        while number[x] > number[y] {
-                            x = idom[x];
-                        }
-                        while number[y] > number[x] {
-                            y = idom[y];
-                        }
-                    }
-                    new = x;
-                }
-                if idom[b] != new {
-                    idom[b] = new;
-                    changed = true;
-                }
-            }
+            for &s in &succ[b] { preds[s].push(b); }
         }
         Graph {
             succ,

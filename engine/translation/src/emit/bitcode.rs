@@ -1541,6 +1541,12 @@ struct Succs {
     len: usize,
 }
 
+impl IntoIterator for Succs {
+    type Item = usize;
+    type IntoIter = std::iter::Take<std::array::IntoIter<usize, 2>>;
+    fn into_iter(self) -> Self::IntoIter { self.to.into_iter().take(self.len) }
+}
+
 impl std::ops::Deref for Succs {
     type Target = [usize];
     fn deref(&self) -> &[usize] {

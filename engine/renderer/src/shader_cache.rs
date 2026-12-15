@@ -427,12 +427,11 @@ fn stripped(container: &[u8], id: &'static str, strips: Strips, out: &Result<Hos
 
 /// The cache entry's converter: the build, host wave mode, diagnostics mark,
 /// rules and container in ([`KEYED`] bytes before the container), the encoded
-/// translation out. `ran` tells a miss from a hit.
+/// translation out. Cache outcomes distinguish repaired artifacts from hits.
 struct Translate<F> {
     /// The converter's name: the translation or its quad mask variant.
     id: &'static str,
     translate: F,
-    ran: AtomicBool,
 }
 
 impl<F: Fn(&[u8]) -> Result<HostShader, String> + Send + Sync> Converter for Translate<F> {
@@ -440,11 +439,10 @@ impl<F: Fn(&[u8]) -> Result<HostShader, String> + Send + Sync> Converter for Tra
         self.id
     }
     fn version(&self) -> u32 {
-        // Version 1 did not distinguish translations made for 32-lane hosts.
-        2
+        // Version 3 adds an integrity digest to the serialized translation.
+        3
     }
     fn convert(&self, input: &[u8]) -> anyhow::Result<Vec<u8>> {
-        self.ran.store(true, Ordering::Relaxed);
         let shader = (self.translate)(&input[KEYED..]).map_err(anyhow::Error::msg)?;
         let _zone = kovak_tracy::zone!("shader cache: encode");
         Ok(encode(&shader))
@@ -476,34 +474,19 @@ fn cached(
     let converter = Translate {
         id,
         translate,
-        ran: AtomicBool::new(false),
     };
-    for _ in 0..2 {
-        let path = cache
-            .get_or_convert(&converter, &input)
-            .map_err(|e| format!("{e:#}"))?;
-        let read = {
-            let _zone = kovak_tracy::zone!("shader cache: read");
-            std::fs::read(&path).ok().and_then(|b| decode(&b))
-        };
-        if let Some(shader) = read {
-            let (counter, what) = if converter.ran.load(Ordering::Relaxed) {
-                (&MISSES, "translated and cached")
-            } else {
-                (&HITS, "from the cache")
-            };
-            counter.fetch_add(1, Ordering::Relaxed);
-            tracing::trace!(path = %path.display(), "shader cache: {what}");
-            return Ok(shader);
-        }
-        tracing::debug!(path = %path.display(), "shader cache: entry unreadable, translated again");
-        let _ = std::fs::remove_file(&path);
-    }
-    MISSES.fetch_add(1, Ordering::Relaxed);
-    (converter.translate)(container)
+    let (shader, conversion) = cache.read_or_convert(&converter, &input, decode)
+        .map_err(|error| format!("{error:#}"))?;
+    let (counter, what) = if conversion.cached {
+        (&HITS, "from the verified cache")
+    } else {
+        (&MISSES, "translated and cached")
+    };
+    counter.fetch_add(1, Ordering::Relaxed);
+    tracing::trace!(path = %conversion.path.display(), "shader cache: {what}");
+    Ok(shader)
 }
-
-const MAGIC: &[u8; 4] = b"VSH1";
+const MAGIC: &[u8; 4] = b"KSH2";
 const STAGES: [HwStage; 8] = [
     HwStage::Ls,
     HwStage::Hs,
@@ -614,10 +597,14 @@ fn encode(s: &HostShader) -> Vec<u8> {
         word(&mut out, u32::from(slot));
         word(&mut out, entry);
     }
+    let digest = blake3::hash(&out);
+    out.extend_from_slice(digest.as_bytes());
     out
 }
 
 fn decode(bytes: &[u8]) -> Option<HostShader> {
+    let (bytes, digest) = bytes.split_at_checked(bytes.len().checked_sub(32)?)?;
+    if blake3::hash(bytes).as_bytes() != digest { return None; }
     struct Reader<'a>(&'a [u8]);
     impl<'a> Reader<'a> {
         fn take(&mut self, n: usize) -> Option<&'a [u8]> {
@@ -720,6 +707,45 @@ fn decode(bytes: &[u8]) -> Option<HostShader> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    fn fixture() -> HostShader {
+        HostShader {
+            stage: HwStage::Cs,
+            dxil: vec![1,2,3,4,5],
+            user_data: vec![UserData { index: 7, slot: 2, root: RootType::Constants, dword: 3 }],
+            samplers: Vec::new(),
+            static_samplers: Vec::new(),
+            root_cbvs: vec![2], root_srvs: vec![3], root_uavs: vec![4],
+            root_indexed_views: Vec::new(),
+            half_views: vec![(5, 2)], half_accesses: 7, lds_meetings: [1, 4],
+            constant_reads: vec![(1, 4, 8, 0)], slot_views: vec![(3, 12)],
+        }
+    }
+
+    #[test]
+    fn serialized_translation_roundtrips_and_rejects_every_single_byte_mutation() {
+        let shader = fixture();
+        let bytes = encode(&shader);
+        assert_eq!(decode(&bytes), Some(shader));
+        for index in 0..bytes.len() {
+            let mut damaged = bytes.clone(); damaged[index] ^= 1;
+            assert!(decode(&damaged).is_none(), "byte {index}");
+        }
+        for length in 0..bytes.len() { assert!(decode(&bytes[..length]).is_none()); }
+        let mut trailing = bytes.clone(); trailing.push(0);
+        assert!(decode(&trailing).is_none());
+    }
+
+    #[test]
+    fn structurally_invalid_payloads_are_rejected_even_with_a_matching_digest() {
+        let bytes = encode(&fixture());
+        for (offset, word) in [(4, 100u32), (8, u32::MAX)] {
+            let mut bad = bytes[..bytes.len()-32].to_vec();
+            bad[offset..offset+4].copy_from_slice(&word.to_le_bytes());
+            let hash = blake3::hash(&bad); bad.extend(hash.as_bytes());
+            assert!(decode(&bad).is_none());
+        }
+    }
 
     #[test]
     fn only_a_stripped_program_gets_a_key_of_its_own() {

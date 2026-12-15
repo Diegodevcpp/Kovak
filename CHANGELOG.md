@@ -1,5 +1,13 @@
 # Changelog
 
+## Unreleased
+
+- Replaced duplicated shader dominator analysis with a shared hybrid bit-vector/semidominator engine.
+- Replaced repeated irreducible-loop reachability searches with deterministic strongly connected components and register liveness sweeps with a predecessor worklist.
+- Added bounded offline work leases, cancellation, draining, dynamic worker-limit wakeups, and fair priority for previously drawn shaders.
+- Indexed in-flight shader keys during renderer pipeline lookahead.
+- Added serialized-shader integrity digests and validated cache repair shared by independently opened cache handles.
+
 ## 1.0.0
 
 - Removed embedded development-checkout paths from release behavior and remapped compiler paths and PDB references for portable builds.

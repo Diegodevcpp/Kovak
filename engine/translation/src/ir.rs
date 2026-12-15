@@ -1896,47 +1896,11 @@ pub(crate) fn irreducible_edge(
     None
 }
 
-/// Each block's immediate dominator (the entry's is itself, unreachable
-/// blocks' `usize::MAX`); `order` is reverse postorder, `index` each
-/// block's position in it.
-pub(crate) fn idoms(blocks: &[Block], order: &[usize], index: &[usize]) -> Vec<usize> {
-    let mut idom = vec![usize::MAX; blocks.len()];
-    let Some(&entry) = order.first() else {
-        return idom;
-    };
-    idom[entry] = entry;
-    let intersect = |idom: &[usize], mut a: usize, mut b: usize| {
-        while a != b {
-            while index[a] > index[b] {
-                a = idom[a];
-            }
-            while index[b] > index[a] {
-                b = idom[b];
-            }
-        }
-        a
-    };
-    let mut changed = true;
-    while changed {
-        changed = false;
-        for &b in &order[1..] {
-            let mut new = usize::MAX;
-            for &q in blocks[b].preds.iter().filter(|&&q| idom[q] != usize::MAX) {
-                new = if new == usize::MAX {
-                    q
-                } else {
-                    intersect(&idom, q, new)
-                };
-            }
-            if idom[b] != new {
-                idom[b] = new;
-                changed = true;
-            }
-        }
-    }
-    idom
+/// Immediate dominators shared with the DXIL optimization and loop passes.
+pub(crate) fn idoms(blocks: &[Block], order: &[usize], _index: &[usize]) -> Vec<usize> {
+    let graph = crate::control_flow::Graph::new(blocks.len(), |b| blocks[b].exit.successors());
+    graph.immediate_dominators(order.first().copied().unwrap_or(usize::MAX))
 }
-
 /// Node splitting, before SSA. While a loop is entered at several blocks
 /// (a compiler-rotated loop whose peeled first test jumps into its body),
 /// the entry first in reverse postorder stays the header, and another
@@ -2014,54 +1978,27 @@ fn split_irreducible(blocks: &mut Vec<Block>) -> Result<(), ShaderError> {
 /// its entries. Loops nested in a single-entry loop are searched with its
 /// header removed, so one is found whenever the control flow is irreducible.
 fn multi_entry_loop(blocks: &[Block], inside: &[bool]) -> Option<(Vec<bool>, Vec<usize>)> {
-    let reach = |from: usize, forward: bool| {
-        let mut seen = vec![false; blocks.len()];
-        let mut stack = vec![from];
-        while let Some(b) = stack.pop() {
-            let succs = blocks[b].exit.successors();
-            let next: &[usize] = if forward { &succs } else { &blocks[b].preds };
-            for &n in next {
-                if inside[n] && !seen[n] {
-                    seen[n] = true;
-                    stack.push(n);
-                }
-            }
-        }
-        seen
-    };
-    let mut done = vec![false; blocks.len()];
-    for v in (0..blocks.len()).filter(|&v| inside[v]) {
-        if done[v] {
+    let graph = crate::control_flow::Graph::new(blocks.len(), |b| blocks[b].exit.successors());
+    let mut pending: Vec<_> = graph.components(inside).into_iter().rev().collect();
+    while let Some(members) = pending.pop() {
+        if members.len() == 1 && !graph.successors(members[0]).contains(&members[0]) {
             continue;
         }
-        // Blocks on a cycle through `v`; `v` itself only if there is one.
-        let (ahead, behind) = (reach(v, true), reach(v, false));
-        let region: Vec<bool> = ahead.iter().zip(&behind).map(|(a, b)| a & b).collect();
-        if !region[v] {
-            continue;
-        }
-        let members = (0..blocks.len()).filter(|&b| region[b]);
-        for b in members.clone() {
-            done[b] = true;
-        }
-        let entries: Vec<usize> = members
-            .filter(|&b| blocks[b].preds.iter().any(|&p| !region[p]))
-            .collect();
-        match entries[..] {
+        let mut region = vec![false; blocks.len()];
+        for &b in &members { region[b] = true; }
+        let entries: Vec<usize> = members.into_iter()
+            .filter(|&b| blocks[b].preds.iter().any(|&p| !region[p])).collect();
+        match entries.as_slice() {
             [] => {}
-            [header] => {
-                let mut nested = region;
-                nested[header] = false;
-                if let Some(found) = multi_entry_loop(blocks, &nested) {
-                    return Some(found);
-                }
+            &[header] => {
+                region[header] = false;
+                pending.extend(graph.components(&region).into_iter().rev());
             }
             _ => return Some((region, entries)),
         }
     }
     None
 }
-
 /// Registers live into and out of each block.
 fn liveness(blocks: &[Block], order: &[usize]) -> (Vec<RegSet>, Vec<RegSet>) {
     let empty = [0; REGS.div_ceil(64)];
@@ -2079,29 +2016,8 @@ fn liveness(blocks: &[Block], order: &[usize]) -> (Vec<RegSet>, Vec<RegSet>) {
             }
         }
     }
-    let mut live_in = vec![empty; blocks.len()];
-    let mut live_out = vec![empty; blocks.len()];
-    let mut changed = true;
-    while changed {
-        changed = false;
-        for &b in order.iter().rev() {
-            let mut out = empty;
-            for s in blocks[b].exit.successors() {
-                for (o, i) in out.iter_mut().zip(&live_in[s]) {
-                    *o |= i;
-                }
-            }
-            let mut inn = empty;
-            for w in 0..inn.len() {
-                inn[w] = uses[b][w] | out[w] & !defs[b][w];
-            }
-            if inn != live_in[b] || out != live_out[b] {
-                (live_in[b], live_out[b]) = (inn, out);
-                changed = true;
-            }
-        }
-    }
-    (live_in, live_out)
+    let graph = crate::control_flow::Graph::new(blocks.len(), |b| blocks[b].exit.successors());
+    crate::control_flow::liveness(&graph, order, &uses, &defs)
 }
 
 /// Phis are placed for every live register at every join; those whose

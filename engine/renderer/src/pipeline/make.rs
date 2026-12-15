@@ -29,6 +29,9 @@
 //! made makes it itself, and a dispatch dropped meanwhile loses what later
 //! passes and frames read ([`Pending::lasting`]).
 
+mod inflight;
+use inflight::StageClaims;
+
 use std::collections::{HashMap, HashSet, VecDeque};
 use std::sync::atomic::{AtomicBool, AtomicU8, AtomicU64, AtomicUsize, Ordering};
 use std::sync::{Arc, Condvar, Mutex, OnceLock};
@@ -1738,7 +1741,7 @@ struct Queue {
     requested: VecDeque<Arc<Pending>>,
     /// Shaders whose first pipeline is still being made, and by which
     /// worker, until that worker pops again ([`Queue::done`]).
-    compiling: Vec<(usize, usize)>,
+    compiling: StageClaims,
     bulk_limit: BulkLimit,
 }
 
@@ -1751,14 +1754,14 @@ impl Queue {
             preload_other: VecDeque::new(),
             queued: VecDeque::new(),
             requested: VecDeque::new(),
-            compiling: Vec::new(),
+            compiling: StageClaims::new(),
             bulk_limit: BulkLimit::Full,
         }
     }
 
     /// Worker `worker` made what it popped last.
     fn done(&mut self, worker: usize) {
-        self.compiling.retain(|&(w, _)| w != worker);
+        self.compiling.release(worker);
     }
 
     // Called under QUEUE immediately before claiming work, including
@@ -1823,7 +1826,7 @@ impl Queue {
             let seen = started.load(Ordering::Relaxed);
             if seen & mask == 0 {
                 started.store(seen | mask, Ordering::Relaxed);
-                self.compiling.push((worker, key));
+                self.compiling.insert(worker, key);
             }
         }
         p.queue_state.store(MAKING, Ordering::Relaxed);
@@ -1863,19 +1866,24 @@ impl Queue {
     /// of the front; else the front one (upstream project#4434: -14% cold CPU).
     fn pop_from_graphics(
         lane: &mut VecDeque<Arc<Pending>>,
-        compiling: &[(usize, usize)],
+        compiling: &StageClaims,
     ) -> Option<Arc<Pending>> {
         while lane.front().is_some_and(|p| p.queue_state.load(Ordering::Relaxed) != QUEUED) {
             lane.pop_front();
         }
         let at = if compiling.is_empty() {
             0
+        } else if let Some(claims) = compiling.small() {
+            lane.iter().take(GRAPHICS_SCAN).position(|p| {
+                p.queue_state.load(Ordering::Relaxed) == QUEUED
+                    && !p.stage_keys().any(|(key, _)| claims.iter().any(|&(_, k)| k == key))
+            }).unwrap_or(0)
         } else {
             lane.iter()
                 .take(GRAPHICS_SCAN)
                 .position(|p| {
                     p.queue_state.load(Ordering::Relaxed) == QUEUED
-                        && !p.stage_keys().any(|(k, _)| compiling.iter().any(|&(_, c)| c == k))
+                        && !p.stage_keys().any(|(k, _)| compiling.contains(k))
                 })
                 .unwrap_or(0)
         };
@@ -2848,7 +2856,7 @@ mod tests {
         }
         queue.push(&base, REQUESTED);
         assert!(Arc::ptr_eq(&queue.pop_requested(0).unwrap(), &base));
-        assert_eq!(queue.compiling.len(), 2);
+        assert_eq!(queue.compiling.entries().len(), 2);
         // Skip the shared stages while worker 0 compiles them.
         assert!(Arc::ptr_eq(&queue.pop(1).unwrap(), &other));
         queue.done(1);
@@ -2857,7 +2865,7 @@ mod tests {
 
         queue.push(&quad, QUEUED);
         assert!(Arc::ptr_eq(&queue.pop(1).unwrap(), &quad));
-        assert_eq!(queue.compiling, [(1, Arc::as_ptr(&pixel) as usize | 1)]);
+        assert_eq!(queue.compiling.entries(), [(1, Arc::as_ptr(&pixel) as usize | 1)]);
         let again = Arc::new(Pending::quad_of(&base));
         queue.push(&again, REQUESTED);
         assert!(Arc::ptr_eq(&queue.pop(1).unwrap(), &again));

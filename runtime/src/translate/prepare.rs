@@ -1,13 +1,14 @@
 //! Offline shader preparation. Scan large files in windows and send distinct
 //! containers to workers as they are decoded. Only the scanner owns the hash set.
-use std::collections::{HashSet, VecDeque};
+use std::collections::HashSet;
 use std::io::Write as _;
 use std::path::PathBuf;
-use std::sync::{Condvar, Mutex};
+use std::sync::Mutex;
 use std::time::{Duration, Instant};
 
 use anyhow::Result;
 use kovak_hle::modules::d3d12x;
+use kovak_pipeline::execution::{Priority, WorkQueue};
 use kovak_shader::HwStage;
 use kovak_shader::emit::{self, host};
 
@@ -34,81 +35,6 @@ impl PrepareMode {
 }
 
 const MAX_BYTES: usize = 256 << 20;
-
-#[derive(Default)]
-struct State {
-    waiting: VecDeque<(Vec<u8>, bool)>,
-    // Includes containers being processed. Admit a single oversized item alone.
-    bytes: usize,
-    active: usize,
-    closed: bool,
-}
-
-#[derive(Default)]
-struct Queue {
-    state: Mutex<State>,
-    ready: Condvar,
-    space: Condvar,
-}
-
-impl Queue {
-    fn push(&self, bytes: Vec<u8>, drawn: bool, limit: usize) -> Result<()> {
-        let q = lock(&self.state);
-        let mut q = self
-            .space
-            .wait_while(q, |q| {
-                !q.closed && q.bytes != 0 && bytes.capacity() > limit.saturating_sub(q.bytes)
-            })
-            .unwrap_or_else(|e| e.into_inner());
-        anyhow::ensure!(!q.closed, "shader worker exited during discovery");
-        q.bytes += bytes.capacity();
-        q.waiting.push_back((bytes, drawn));
-        self.ready.notify_one();
-        Ok(())
-    }
-
-    fn take(&self, slots: &impl Fn() -> usize) -> Option<(Vec<u8>, bool)> {
-        let q = lock(&self.state);
-        let mut q = self
-            .ready
-            .wait_while(q, |q| {
-                if q.waiting.is_empty() {
-                    !q.closed
-                } else {
-                    q.active >= slots().max(1)
-                }
-            })
-            .unwrap_or_else(|e| e.into_inner());
-        let bytes = q.waiting.pop_front()?;
-        q.active += 1;
-        Some(bytes)
-    }
-
-    fn finish(&self, size: usize) {
-        let mut q = lock(&self.state);
-        q.bytes -= size;
-        q.active -= 1;
-        self.space.notify_one();
-        // Another worker may have been held back by a low commit limit.
-        self.ready.notify_one();
-    }
-}
-
-// Close on EOF and on unwinding either side. A failed worker must not leave
-// discovery blocked on the byte budget, or peers waiting for an active slot.
-struct Close<'a>(&'a Queue);
-
-impl Drop for Close<'_> {
-    fn drop(&mut self) {
-        let mut q = lock(&self.0.state);
-        q.closed = true;
-        if std::thread::panicking() {
-            q.waiting.clear();
-        }
-        self.0.ready.notify_all();
-        self.0.space.notify_all();
-    }
-}
 
 #[derive(Default)]
 struct Stats {
@@ -148,8 +74,10 @@ fn check_read(path: &std::path::Path, result: std::io::Result<()>) -> Result<()>
     if let Err(error) = result
         && error.kind() == std::io::ErrorKind::OutOfMemory
     {
-        return Err(anyhow::Error::new(error)
-            .context(format!("out of memory scanning shaders in {}", path.display())));
+        return Err(anyhow::Error::new(error).context(format!(
+            "out of memory scanning shaders in {}",
+            path.display()
+        )));
     }
     Ok(())
 }
@@ -219,7 +147,7 @@ pub fn prepare_shaders(paths: Vec<PathBuf>, mode: PrepareMode, jobs: Option<usiz
     let amd = emit::host_is_amd();
     let threads = worker_threads(jobs, logical, pipelines, amd, |n| n).min(logical.max(24));
     let slots = || kovak_gpu::pipeline::compile_slots(threads);
-    let queue = Queue::default();
+    let queue: WorkQueue<(Vec<u8>, bool)> = WorkQueue::new(4096);
     let stats = Mutex::new(Stats::default());
     let start = Instant::now();
     let drawn = if mode == PrepareMode::Balanced {
@@ -230,30 +158,29 @@ pub fn prepare_shaders(paths: Vec<PathBuf>, mode: PrepareMode, jobs: Option<usiz
     let history = start.elapsed();
     let mut blocked = Duration::ZERO;
     let ((total, hashing), discovery) = std::thread::scope(|scope| -> Result<_> {
-        let _producer = Close(&queue);
+        let _producer = queue.producer();
         super::spawn_workers(scope, threads, || {
-            let _worker = Close(&queue);
+            let _worker = queue.worker();
             let mut stubs = VertexStubs::default();
-            while let Some((bytes, used)) = queue.take(&slots) {
-                let size = bytes.capacity();
+            while let Some(work) = queue.take(&slots) {
+                let (bytes, used) = &*work;
                 let before = Instant::now();
-                let shader = d3d12x::warm_container(&bytes);
+                let shader = d3d12x::warm_container(bytes);
                 let shader_time = before.elapsed();
                 let mut pipeline_time = Duration::ZERO;
                 let mut made = None;
                 if let (Ok(shader), Some(device)) = (&shader, &device)
-                    && mode.wants_pipeline(shader.stage, used)
+                    && mode.wants_pipeline(shader.stage, *used)
                     && (!amd
                         || !kovak_gpu::pipeline::left_out_on_amd(
-                            &blake3::hash(&bytes).to_hex()[..16],
+                            &blake3::hash(bytes).to_hex()[..16],
                         ))
                 {
                     let before = Instant::now();
                     made = Some(check_pipeline(device, shader, &mut stubs).is_ok());
                     pipeline_time = before.elapsed();
                 }
-                drop(bytes);
-                queue.finish(size);
+                drop(work);
                 let mut s = lock(&stats);
                 s.done += 1;
                 s.skipped += usize::from(shader.is_err());
@@ -276,7 +203,13 @@ pub fn prepare_shaders(paths: Vec<PathBuf>, mode: PrepareMode, jobs: Option<usiz
                 } else {
                     MAX_BYTES
                 };
-                queue.push(bytes, used, budget)?;
+                let cost = bytes.capacity();
+                let priority = if used {
+                    Priority::Interactive
+                } else {
+                    Priority::Normal
+                };
+                queue.push((bytes, used), cost, priority, budget)?;
                 blocked += before.elapsed();
                 Ok(())
             },
@@ -299,6 +232,14 @@ pub fn prepare_shaders(paths: Vec<PathBuf>, mode: PrepareMode, jobs: Option<usiz
         return Ok(());
     }
     let s = stats.into_inner().unwrap();
+    let delivery = queue.stats();
+    tracing::debug!(
+        peak_bytes = delivery.peak_bytes,
+        peak_jobs = delivery.peak_jobs,
+        completed = delivery.completed,
+        cancelled = delivery.cancelled,
+        "offline shader delivery completed"
+    );
     if s.failed_pipelines != 0 {
         eprintln!(
             "Shader preparation: {} pipeline checks failed. These pipelines may need to compile during play.",
@@ -377,7 +318,10 @@ mod tests {
         check_read(path, Err(Error::from(ErrorKind::PermissionDenied))).unwrap();
         let err = check_read(path, Err(Error::from(ErrorKind::OutOfMemory))).unwrap_err();
         assert!(err.to_string().contains("large.rpf"));
-        assert_eq!(err.downcast_ref::<Error>().unwrap().kind(), ErrorKind::OutOfMemory);
+        assert_eq!(
+            err.downcast_ref::<Error>().unwrap().kind(),
+            ErrorKind::OutOfMemory
+        );
     }
 
     #[test]
@@ -481,63 +425,5 @@ mod tests {
     fn empty_scan_ends_immediately() {
         let (count, _) = scan(&[], |_, _| unreachable!(), |_, _| unreachable!()).unwrap();
         assert_eq!(count, 0);
-    }
-
-    #[test]
-    fn oversized_job_runs_alone_and_eof_drains_pending_work() {
-        let q = Queue::default();
-        std::thread::scope(|scope| {
-            let _producer = Close(&q);
-            scope.spawn(|| {
-                let _worker = Close(&q);
-                let mut sizes = Vec::new();
-                while let Some((bytes, _)) = q.take(&|| 1) {
-                    sizes.push(bytes.len());
-                    let s = lock(&q.state);
-                    assert!(s.bytes <= 100 || (s.bytes == bytes.len() && s.waiting.is_empty()));
-                    drop(s);
-                    q.finish(bytes.len());
-                }
-                assert_eq!(sizes, [40, 40, 40, 10, 200, 5]);
-            });
-            for size in [40, 40, 40, 10, 200, 5] {
-                q.push(vec![0; size], false, 100).unwrap();
-            }
-        });
-        assert_eq!(lock(&q.state).bytes, 0);
-    }
-
-    #[test]
-    fn a_stopped_worker_releases_a_blocked_producer() {
-        let q = Queue::default();
-        q.push(vec![0; 32], false, 32).unwrap();
-        std::thread::scope(|scope| {
-            let blocked = scope.spawn(|| q.push(vec![0; 32], false, 32));
-            drop(Close(&q));
-            assert!(blocked.join().unwrap().is_err());
-        });
-    }
-
-    #[test]
-    fn workers_drain_queue_when_memory_limits_change() {
-        use std::sync::atomic::{AtomicUsize, Ordering};
-        let q = Queue::default();
-        let count = AtomicUsize::new(0);
-        std::thread::scope(|scope| {
-            let _producer = Close(&q);
-            for _ in 0..4 {
-                scope.spawn(|| {
-                    let _worker = Close(&q);
-                    while let Some((bytes, _)) = q.take(&|| count.load(Ordering::Relaxed) % 4) {
-                        count.fetch_add(1, Ordering::Relaxed);
-                        q.finish(bytes.len());
-                    }
-                });
-            }
-            for _ in 0..1000 {
-                q.push(vec![0; 8], false, 64).unwrap();
-            }
-        });
-        assert_eq!(count.into_inner(), 1000);
     }
 }

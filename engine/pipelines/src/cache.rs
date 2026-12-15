@@ -47,7 +47,8 @@ impl Cache {
         let root = root.into();
         kovak_core::ensure_outside_repo(&root)?;
         std::fs::create_dir_all(&root).with_context(|| format!("creating {}", root.display()))?;
-        Ok(Cache { root, jobs: Arc::default() })
+        let jobs = crate::jobs::shared(&std::fs::canonicalize(&root)?);
+        Ok(Cache { root, jobs })
     }
 
     pub fn path_for(&self, key: &CacheKey) -> PathBuf {
@@ -68,11 +69,21 @@ impl Cache {
         drop(looking);
         if found {
             tracing::trace!(converter = converter.id(), key = %key.to_hex(), "cache: hit");
-            return Ok(Conversion { key, path, cached: true });
+            return Ok(Conversion {
+                key,
+                path,
+                cached: true,
+            });
         }
         let job = self.jobs.acquire(key);
         let _owner = job.lock().unwrap_or_else(|poisoned| poisoned.into_inner());
-        if path.is_file() { return Ok(Conversion { key, path, cached: true }); }
+        if path.is_file() {
+            return Ok(Conversion {
+                key,
+                path,
+                cached: true,
+            });
+        }
         let output = converter
             .convert(input)
             .with_context(|| format!("converter {} v{}", converter.id(), converter.version()))?;
@@ -80,23 +91,123 @@ impl Cache {
         let dir = path.parent().expect("hashed path has a parent");
         std::fs::create_dir_all(dir)?;
         // Write-then-rename so readers never see partial output.
-        let tmp = tempfile_in(dir);
-        let mut file = std::fs::OpenOptions::new()
-            .write(true)
-            .create_new(true)
-            .open(&tmp)?;
-        let written = file.write_all(&output);
-        drop(file);
-        let published = written.and_then(|()| {
-            std::fs::rename(&tmp, &path).or_else(|error| {
-                // Another cache handle/process may have published this exact
-                // deterministic key while this worker was converting it.
-                if path.is_file() { Ok(()) } else { Err(error) }
-            })
-        });
-        let _ = std::fs::remove_file(&tmp);
-        published?;
-        Ok(Conversion { key, path, cached: false })
+        Temporary::create(dir)?.publish(&path, &output, false)?;
+        Ok(Conversion {
+            key,
+            path,
+            cached: false,
+        })
+    }
+
+    /// Read and validate cached bytes before returning a typed result. Invalid
+    /// entries are checked again under the per-key gate, so concurrent readers
+    /// cannot delete a replacement another reader has just repaired.
+    pub fn read_or_convert<T>(
+        &self,
+        converter: &dyn Converter,
+        input: &[u8],
+        decode: impl Fn(&[u8]) -> Option<T>,
+    ) -> Result<(T, Conversion)> {
+        let key = CacheKey::new(converter, input);
+        let path = self.path_for(&key);
+        let read = || -> Result<Option<T>> {
+            match std::fs::read(&path) {
+                Ok(bytes) => Ok(decode(&bytes)),
+                Err(error) if error.kind() == std::io::ErrorKind::NotFound => Ok(None),
+                Err(error) => Err(error).with_context(|| format!("reading {}", path.display())),
+            }
+        };
+        if let Some(value) = read()? {
+            return Ok((
+                value,
+                Conversion {
+                    key,
+                    path,
+                    cached: true,
+                },
+            ));
+        }
+        let gate = self.jobs.acquire(key);
+        let _owner = gate.lock().unwrap_or_else(|e| e.into_inner());
+        if let Some(value) = read()? {
+            return Ok((
+                value,
+                Conversion {
+                    key,
+                    path,
+                    cached: true,
+                },
+            ));
+        }
+        let output = converter
+            .convert(input)
+            .with_context(|| format!("converter {} v{}", converter.id(), converter.version()))?;
+        let value = decode(&output).context("converter produced an invalid cache artifact")?;
+        let dir = path.parent().expect("hashed path has a parent");
+        std::fs::create_dir_all(dir)?;
+        // Stage and validate the complete replacement before retiring a bad entry.
+        Temporary::create(dir)?.publish(&path, &output, true)?;
+        Ok((
+            value,
+            Conversion {
+                key,
+                path,
+                cached: false,
+            },
+        ))
+    }
+}
+
+struct Temporary {
+    path: PathBuf,
+    file: Option<std::fs::File>,
+}
+impl Temporary {
+    fn create(dir: &Path) -> Result<Self> {
+        for _ in 0..128 {
+            let path = tempfile_in(dir);
+            match std::fs::OpenOptions::new()
+                .write(true)
+                .create_new(true)
+                .open(&path)
+            {
+                Ok(file) => {
+                    return Ok(Self {
+                        path,
+                        file: Some(file),
+                    });
+                }
+                Err(error) if error.kind() == std::io::ErrorKind::AlreadyExists => continue,
+                Err(error) => return Err(error.into()),
+            }
+        }
+        anyhow::bail!("cannot allocate a temporary cache artifact")
+    }
+
+    fn publish(mut self, path: &Path, output: &[u8], replace_invalid: bool) -> Result<()> {
+        self.file.as_mut().unwrap().write_all(output)?;
+        drop(self.file.take());
+        if replace_invalid {
+            match std::fs::remove_file(path) {
+                Ok(()) => {}
+                Err(error) if error.kind() == std::io::ErrorKind::NotFound => {}
+                Err(error) => return Err(error.into()),
+            }
+        }
+        std::fs::rename(&self.path, path).or_else(|error| {
+            if !replace_invalid && path.is_file() {
+                Ok(())
+            } else {
+                Err(error)
+            }
+        })?;
+        Ok(())
+    }
+}
+impl Drop for Temporary {
+    fn drop(&mut self) {
+        drop(self.file.take());
+        let _ = std::fs::remove_file(&self.path);
     }
 }
 
@@ -289,7 +400,11 @@ mod tests {
             }
         });
         assert_eq!(files(&scratch.0).len(), 1);
-        assert_eq!(reverse.runs(), 1, "concurrent misses must share one conversion");
+        assert_eq!(
+            reverse.runs(),
+            1,
+            "concurrent misses must share one conversion"
+        );
     }
 
     #[test]
@@ -311,5 +426,87 @@ mod tests {
         let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("kovak-cache-test-refused");
         assert!(Cache::open(&root).is_err());
         assert!(!root.exists());
+    }
+
+    #[test]
+    fn invalid_entries_are_repaired_once_across_independent_handles() {
+        let scratch = Scratch::new("repair");
+        let cache = Cache::open(&scratch.0).unwrap();
+        let reverse = Reverse::new("checked", 1);
+        let path = cache.get_or_convert(&reverse, b"abc").unwrap();
+        std::fs::write(&path, b"torn artifact").unwrap();
+        let handles: Vec<_> = (0..8).map(|_| Cache::open(&scratch.0).unwrap()).collect();
+        let start = std::sync::Barrier::new(handles.len());
+        std::thread::scope(|scope| {
+            for handle in &handles {
+                scope.spawn(|| {
+                    start.wait();
+                    let (value, result) = handle
+                        .read_or_convert(&reverse, b"abc", |bytes| {
+                            (bytes == b"cba").then(|| bytes.to_vec())
+                        })
+                        .unwrap();
+                    assert_eq!(value, b"cba");
+                    assert_eq!(std::fs::read(result.path).unwrap(), b"cba");
+                });
+            }
+        });
+        assert_eq!(
+            reverse.runs(),
+            2,
+            "one original conversion and one shared repair"
+        );
+        assert_eq!(files(&scratch.0).len(), 1);
+        let (_, result) = cache
+            .read_or_convert(&reverse, b"abc", |bytes| (bytes == b"cba").then_some(()))
+            .unwrap();
+        assert!(result.cached);
+    }
+
+    #[test]
+    fn rejecting_new_output_leaves_the_previous_artifact_and_no_temporary_file() {
+        let scratch = Scratch::new("reject-output");
+        let cache = Cache::open(&scratch.0).unwrap();
+        let reverse = Reverse::new("checked", 1);
+        let path = cache.get_or_convert(&reverse, b"abc").unwrap();
+        std::fs::write(&path, b"old broken data").unwrap();
+        assert!(
+            cache
+                .read_or_convert(&reverse, b"abc", |_| None::<()>)
+                .is_err()
+        );
+        assert_eq!(std::fs::read(&path).unwrap(), b"old broken data");
+        assert_eq!(files(&scratch.0).len(), 1);
+    }
+
+    #[test]
+    fn a_failed_publication_always_cleans_its_temporary_file() {
+        let scratch = Scratch::new("publish-failed");
+        let cache = Cache::open(&scratch.0).unwrap();
+        let reverse = Reverse::new("checked", 1);
+        let path = cache.path_for(&CacheKey::new(&reverse, b"abc"));
+        std::fs::create_dir_all(&path).unwrap();
+        let temporary = super::Temporary::create(path.parent().unwrap()).unwrap();
+        let staged = temporary.path.clone();
+        assert!(temporary.publish(&path, b"cba", true).is_err());
+        assert!(!staged.exists());
+        assert!(path.is_dir());
+    }
+
+    #[test]
+    fn converter_failure_never_retires_the_original_invalid_entry() {
+        let scratch = Scratch::new("failed-repair");
+        let cache = Cache::open(&scratch.0).unwrap();
+        let reverse = Reverse::new("checked", 1);
+        let path = cache.path_for(&CacheKey::new(&reverse, b""));
+        std::fs::create_dir_all(path.parent().unwrap()).unwrap();
+        std::fs::write(&path, b"old").unwrap();
+        assert!(
+            cache
+                .read_or_convert(&reverse, b"", |_| None::<()>)
+                .is_err()
+        );
+        assert_eq!(std::fs::read(&path).unwrap(), b"old");
+        assert_eq!(files(&scratch.0).len(), 1);
     }
 }
