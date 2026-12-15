@@ -50,5 +50,9 @@ harness = false
 name = "pipeline_lookahead"
 harness = false
 
+[[bench]]
+name = "page_runs"
+harness = false
+
 [lints]
 workspace = true

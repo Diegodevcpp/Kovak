@@ -1,5 +1,11 @@
 # Changelog
 
+## Unreleased
+
+- Replaced the GPU buffer heap free-range trees with compact 64 KiB page bitmaps. Allocation and retirement update metadata in place, with identical fullest-heap and lowest-address placement decisions.
+- Skip heaps that cannot improve the current allocation candidate, stop at an exact fill, and stop speculative upload-capacity scans once enough contiguous space is found.
+- Added exhaustive and randomized allocator comparisons, a reproducible CPU benchmark, and an opt-in physical Radeon placed-buffer copy/lifetime test. CPU allocator timings do not establish gameplay FPS gains.
+
 ## 1.1.0
 
 - Improved memory-pressure recovery: streaming may reach level 4 above the effective VRAM budget, empty fixed-tile heaps become reclaimable, and over-budget spares retire after one second.

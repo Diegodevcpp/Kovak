@@ -48,7 +48,6 @@
 //! installed under the lock afterwards, its number looked for again there
 //! ([`take`]). A heap is released after the lock is let go ([`put_back`]).
 
-use std::collections::BTreeMap;
 use std::ffi::c_void;
 use std::sync::Mutex;
 use std::sync::atomic::{AtomicU32, AtomicU64, Ordering};
@@ -56,6 +55,9 @@ use std::sync::atomic::{AtomicU32, AtomicU64, Ordering};
 use windows::Win32::Graphics::Direct3D12::*;
 use windows::Win32::Graphics::Dxgi::Common::DXGI_SAMPLE_DESC;
 use windows::core::{GUID, HRESULT, IUnknown, Interface};
+
+#[cfg(all(test, windows))]
+mod hardware;
 
 /// A heap's size, and the largest buffer cut from one (larger ones are
 /// committed, as before).
@@ -153,17 +155,19 @@ struct Heap {
     heap: ID3D12Heap,
     /// Its size ([`heap_size_of`] its kind).
     size: u64,
-    /// Free pieces: offset to length, none touching another.
-    free: BTreeMap<u64, u64>,
-    /// Their bytes.
-    free_bytes: u64,
+    /// Free 64 KiB pages; splits and joins allocate no metadata.
+    free: crate::page_runs::PageRuns,
     /// When a DEFAULT or upload heap became completely free, cleared on reuse.
     empty_since: Option<u64>,
 }
 
 impl Heap {
     fn empty(&self) -> bool {
-        self.free_bytes == self.size
+        self.free_bytes() == self.size
+    }
+
+    fn free_bytes(&self) -> u64 {
+        u64::from(self.free.free_pages()) * STEP
     }
 }
 
@@ -225,8 +229,15 @@ const UPLOAD_IDLE_MS: u64 = 10_000;
 static PRESSURE: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
 
 fn needs_room(pool: &Pool) -> bool {
-    pool.growth == Growth::Ready && !PRESSURE.load(Ordering::Relaxed)
-        && pool.heaps.iter().flatten().flat_map(|h| h.free.values()).map(|n| n / MOST).sum::<u64>() < 2
+    if pool.growth != Growth::Ready || PRESSURE.load(Ordering::Relaxed) {
+        return false;
+    }
+    let mut needed = 2;
+    for heap in pool.heaps.iter().flatten() {
+        needed -= heap.free.chunks((MOST / STEP) as u32, needed);
+        if needed == 0 { return false }
+    }
+    true
 }
 
 fn request_growth(device: &ID3D12Device) {
@@ -330,25 +341,17 @@ fn take(device: &ID3D12Device, kind: Kind, len: u64) -> Option<(ID3D12Heap, usiz
     let available = || {
         let mut pools = pools();
         let pool = &mut pools[kind as usize];
-        let fullest = pool
-            .heaps
-            .iter()
-            .enumerate()
-            .filter_map(|(i, h)| {
-                let h = h.as_ref()?;
-                let (&at, &n) = h.free.iter().find(|&(_, &n)| n >= len)?;
-                Some((h.free_bytes, i, at, n))
-            })
-            .min_by_key(|&(free, ..)| free);
-        if let Some((_, i, at, n)) = fullest
+        let pages = (len / STEP) as u32;
+        let fullest = crate::page_runs::select_heap(
+            pool.heaps.iter().enumerate().filter_map(|(i, h)| Some((i, &h.as_ref()?.free))),
+            pages,
+        );
+        if let Some((i, page)) = fullest
             && let Some(h) = pool.heaps[i].as_mut()
         {
-            h.free.remove(&at);
-            if n > len {
-                h.free.insert(at + len, n - len);
-            }
-            h.free_bytes -= len;
+            assert!(h.free.take_at(page, pages), "selected heap pages must still be free under the pool lock");
             h.empty_since = None;
+            let at = u64::from(page) * STEP;
             let result = (h.heap.clone(), i, at);
             let ahead = one && kind == Kind::Upload && len >= MOST / 2 && needs_room(pool);
             return Some(Some((result, ahead)));
@@ -429,11 +432,11 @@ fn grow(device: &ID3D12Device, kind: Kind, len: u64) -> Option<(ID3D12Heap, usiz
     crate::made::at("heap of placed buffers", size);
     crate::hostmem::heap_of_pieces(kind.place(), size);
     crate::host::name(&heap, || "a heap of placed buffers".into());
-    let mut free = BTreeMap::new();
-    if size > len {
-        free.insert(len, size - len);
+    let mut free = crate::page_runs::PageRuns::new((size / STEP) as u32);
+    if len != 0 {
+        assert!(free.take_at(0, (len / STEP) as u32));
     }
-    let made = Heap { heap: heap.clone(), size, free, free_bytes: size - len, empty_since: (len == 0).then(crate::host::now_ms) };
+    let made = Heap { heap: heap.clone(), size, free, empty_since: (len == 0).then(crate::host::now_ms) };
     let mut pools = pools();
     let pool = &mut pools[kind as usize];
     if len != 0 && matches!(pool.growth, Growth::RetryAfter(_)) {
@@ -461,25 +464,14 @@ fn give(kind: Kind, heap: usize, at: u64, len: u64) {
 /// A piece free again: joined with the free pieces beside it. A heap it
 /// leaves empty is released unless it is its kind's spare (module comment,
 /// "Heaps go back").
-fn put_back(kind: Kind, heap: usize, mut at: u64, mut len: u64) {
+fn put_back(kind: Kind, heap: usize, at: u64, len: u64) {
     let retain = kind == Kind::Upload && crate::perf_flags::upload_heap_retain();
     let released = {
         let mut pools = pools();
         let pool = &mut pools[kind as usize];
         let Some(Some(h)) = pool.heaps.get_mut(heap) else { return };
-        h.free_bytes += len;
-        if let Some((&before, &n)) = h.free.range(..at).next_back()
-            && before + n == at
-        {
-            h.free.remove(&before);
-            at = before;
-            len += n;
-        }
-        if let Some(&n) = h.free.get(&(at + len)) {
-            h.free.remove(&(at + len));
-            len += n;
-        }
-        h.free.insert(at, len);
+        assert!(at.is_multiple_of(STEP) && len.is_multiple_of(STEP));
+        assert!(h.free.release((at / STEP) as u32, (len / STEP) as u32), "heap pages must be returned exactly once");
         if !h.empty() {
             return;
         }
