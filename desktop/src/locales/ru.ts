@@ -1,5 +1,6 @@
 // English keys are also the fallback strings used by the launcher.
 export default {
+  "Auto matches your CPU. Manual choices use 5 to 8 rendering threads.": "Авто подбирает число потоков под ваш процессор. Вручную можно выбрать от 5 до 8 потоков рендеринга.",
   "Kovak": "Kovak",
   "Aircraft Pitch Forward": "Опустить нос",
   "Lower the nose. Bind both pitch directions to use forward/back for throttle.": "Опускает нос. Назначьте обе клавиши тангажа, чтобы управлять тягой клавишами движения вперёд и назад.",

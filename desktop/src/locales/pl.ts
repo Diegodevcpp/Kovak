@@ -1,4 +1,5 @@
 export default {
+  "Auto matches your CPU. Manual choices use 5 to 8 rendering threads.": "Tryb Auto dopasowuje liczbę do procesora. Ręcznie można wybrać od 5 do 8 wątków renderowania.",
   "Kovak": "Kovak",
   "Aircraft Pitch Forward": "Opuść dziób",
   "Lower the nose. Bind both pitch directions to use forward/back for throttle.": "Opuszcza dziób. Przypisz oba kierunki pochylenia, aby sterować ciągiem za pomocą klawiszy ruchu do przodu i do tyłu.",

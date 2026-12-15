@@ -1,6 +1,7 @@
 // Traduction française du lanceur Project Kovak.
 // La clé est le texte anglais source ; utilisez les mêmes arguments numérotés ({0}, {1}…) dans la traduction.
 export default {
+  "Auto matches your CPU. Manual choices use 5 to 8 rendering threads.": "Auto adapte le nombre à votre processeur. Le réglage manuel utilise 5 à 8 threads de rendu.",
   "Kovak": "Kovak",
   "Aircraft Pitch Forward": "Piquer",
   "Lower the nose. Bind both pitch directions to use forward/back for throttle.": "Baisse le nez de l’appareil. Assignez les deux sens du tangage pour régler la poussée avec les touches avancer et reculer.",

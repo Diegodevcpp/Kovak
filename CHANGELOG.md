@@ -1,5 +1,12 @@
 # Changelog
 
+## Unreleased
+
+- Added CPU-aware Auto rendering threads (6 on up to 12 logical CPUs, 7 on 14, 8 on larger CPUs); saved manual choices remain explicit. Streaming and submission defaults now also protect 16-thread CPUs.
+- Reworked GPU detile scratch into frame-sealed, VRAM-aware 16 MiB arenas with bounded growth, CPU fallback, off-lock idle retirement on subsequent streaming, and creation-failure recovery. Full 4K BC7 mips now fit.
+- Added bounded retries for transient Windows settings/config/binding replacement locks, with concurrent-edit guards for settings and bindings.
+- Added CPU/override, threaded arena-lifetime, Windows file-lock, and 4K GPU detile regression coverage. See docs/upstream-review.md for scope, attribution, and measurement limits.
+
 ## 1.2.0
 
 - Integrated contributor fixes for paired-build rollback validation, persistent save-failure status, unreadable shader input and failed-pipeline summaries, bounded Fast preparation workers, post-exit log draining, translations, and regression coverage.

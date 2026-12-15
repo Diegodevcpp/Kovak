@@ -1,6 +1,7 @@
 // Full Korean (ko) launcher translations for Project Kovak.
 // English source text is the fallback and the lookup key. Keep numbered placeholders ({0}, {1}, ...) intact.
 export default {
+  "Auto matches your CPU. Manual choices use 5 to 8 rendering threads.": "자동은 CPU에 맞춰 선택합니다. 수동으로 렌더링 스레드 5~8개를 선택할 수 있습니다.",
   "Kovak": "Kovak",
   "Aircraft Pitch Forward": "기수 내리기",
   "Lower the nose. Bind both pitch directions to use forward/back for throttle.": "기수를 내립니다. 두 피치 방향에 모두 키를 지정하면 전진과 후진 키로 추력을 조절합니다.",

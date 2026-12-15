@@ -1,6 +1,7 @@
 // Traditional Chinese launcher translations.
 // Adapted from the Simplified Chinese catalog with OpenCC and Taiwan-specific wording.
 export default {
+  "Auto matches your CPU. Manual choices use 5 to 8 rendering threads.": "自動模式依 CPU 選擇。手動模式可選擇 5 至 8 個繪製執行緒。",
   "Kovak": "Kovak",
   "Aircraft Pitch Forward": "機頭下俯",
   "Lower the nose. Bind both pitch directions to use forward/back for throttle.": "壓低機頭。為兩個俯仰方向都綁定按鍵後，即可用前進和後退鍵控制油門。",

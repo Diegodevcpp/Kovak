@@ -1,4 +1,5 @@
-//! More recording threads than the title's build has: eight, or what
+//! More recording threads than the title's build has: six to eight based on
+//! available CPU capacity, or what
 //! `KOVAK_SUBRENDER_WORKERS` asks (6 to 8; 5 leaves the title as it is).
 //!
 //! The title records its parallel render phases on five threads, a count
@@ -741,12 +742,20 @@ fn tag_stub(s: &Subrender) -> Vec<u8> {
 }
 
 /// The recording threads to run, if more than the build's: what
-/// `KOVAK_SUBRENDER_WORKERS` asks for, else `most`.
+/// `KOVAK_SUBRENDER_WORKERS` asks for, else a CPU-aware default capped at `most`.
 fn asked(most: usize) -> Option<usize> {
-    let Ok(text) = std::env::var("KOVAK_SUBRENDER_WORKERS") else {
-        return (most > BUILT).then_some(most);
-    };
-    match text.trim().parse::<usize>() {
+    let text = std::env::var("KOVAK_SUBRENDER_WORKERS").ok();
+    let logical = std::thread::available_parallelism().map_or(8, |n| n.get());
+    choose_workers(text.as_deref(), most, logical)
+}
+
+fn choose_workers(text: Option<&str>, most: usize, logical: usize) -> Option<usize> {
+    let default = kovak_core::scheduling::recording_workers(logical).min(most);
+    let text = text.unwrap_or("auto").trim();
+    if text == "0" || text.eq_ignore_ascii_case("auto") || text.is_empty() {
+        return (default > BUILT).then_some(default);
+    }
+    match text.parse::<usize>() {
         Ok(n) if n <= BUILT => {
             if n < BUILT {
                 tracing::warn!("recording threads: KOVAK_SUBRENDER_WORKERS={text} is below {BUILT}; clamping to {BUILT}");
@@ -759,10 +768,26 @@ fn asked(most: usize) -> Option<usize> {
         }
         Ok(n) => Some(n),
         Err(_) => {
-            tracing::warn!("recording threads: KOVAK_SUBRENDER_WORKERS={text} is not a number ({BUILT} to {most}); using {most}");
-            (most > BUILT).then_some(most)
+            tracing::warn!("recording threads: KOVAK_SUBRENDER_WORKERS={text} is not Auto or a number ({BUILT} to {most}); using {default}");
+            (default > BUILT).then_some(default)
         }
     }
+}
+
+#[test]
+fn automatic_recording_and_explicit_overrides_respect_build_limits() {
+    for (logical, expected) in [(8,6),(12,6),(14,7),(16,8),(32,8)] {
+        for value in [None,Some("auto"),Some(" Auto "),Some("0"),Some(""),Some("bad")] {
+            assert_eq!(choose_workers(value,8,logical),Some(expected));
+        }
+    }
+    assert_eq!(choose_workers(None,6,32),Some(6));
+    assert_eq!(choose_workers(None,5,32),None);
+    assert_eq!(choose_workers(Some("8"),8,8),Some(8));
+    assert_eq!(choose_workers(Some("6"),8,32),Some(6));
+    assert_eq!(choose_workers(Some("255"),7,12),Some(7));
+    assert_eq!(choose_workers(Some("5"),8,32),None);
+    assert_eq!(choose_workers(Some("1"),8,32),None);
 }
 
 /// Gives the title in the image at `base` the recording threads

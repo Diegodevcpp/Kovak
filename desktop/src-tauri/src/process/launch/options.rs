@@ -31,12 +31,12 @@ impl Builder<'_> {
             child.env("KOVAK_OWNED", owned.join(","));
         }
 
+        child.env(
+            "KOVAK_SUBRENDER_WORKERS",
+            if launch.subrender_workers == 0 { "auto".into() } else { launch.subrender_workers.to_string() },
+        );
         child
             .env("KOVAK_RT", "hardware")
-            .env(
-                "KOVAK_SUBRENDER_WORKERS",
-                launch.subrender_workers.to_string(),
-            )
             .env(
                 "KOVAK_LAZY_PIPELINES",
                 if launch.lazy_pipelines { "1" } else { "0" },

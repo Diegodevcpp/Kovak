@@ -1,4 +1,5 @@
 export default {
+  "Auto matches your CPU. Manual choices use 5 to 8 rendering threads.": "يختار الوضع التلقائي العدد المناسب لمعالجك. تتيح الخيارات اليدوية من 5 إلى 8 خيوط للعرض.",
   "Kovak": "Kovak",
   "Aircraft Pitch Forward": "خفض مقدمة الطائرة",
   "Lower the nose. Bind both pitch directions to use forward/back for throttle.": "اخفض مقدمة الطائرة. عيّن مفتاحين للتحكم في الميل لاستخدام مفتاحي التقدم والتراجع للتحكم في الدفع.",

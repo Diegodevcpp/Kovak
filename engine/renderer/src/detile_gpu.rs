@@ -1,7 +1,6 @@
 //! GPU detiling of addressable, non-XOR streamed block-compressed mips.
 
 use kovak_formats::texture::{Dimension, Layout, Swizzle};
-use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::OnceLock;
 use std::sync::{Arc, Mutex};
 use windows::core::s;
@@ -44,32 +43,10 @@ struct Pass {
 
 static PASS: OnceLock<Option<Pass>> = OnceLock::new();
 
-/// A scratch buffer is reused only after every command holding it finishes.
-const SCRATCH_BYTES: u64 = 8 * 1024 * 1024;
-struct Scratch<T> {
-    buffer: T,
-    used: AtomicU64,
-}
-// A burst of high-detail textures used to allocate an unlimited number of
-// default-heap buffers on storage workers, then release them on the next
-// burst. Driver work there can block command recording for hundreds of ms.
-// Keep a small reusable pool. Overflow is detiled on the requesting CPU
-// worker, which already has the complete source data.
-const SCRATCH_ARENAS: usize = 2;
-
-struct ScratchPool<T> {
-    arenas: Vec<Arc<Scratch<T>>>,
-    creating: bool,
-}
-
-impl<T> ScratchPool<T> {
-    const fn new() -> Self {
-        Self {
-            arenas: Vec::new(),
-            creating: false,
-        }
-    }
-}
+mod scratch;
+use scratch::{Scratch, ScratchPool};
+#[cfg(test)]
+use scratch::SCRATCH_BYTES;
 
 static SCRATCH: Mutex<ScratchPool<ID3D12Resource>> = Mutex::new(ScratchPool::new());
 
@@ -77,46 +54,16 @@ fn output_buffer(
     bytes: u64,
     make: impl FnOnce(u64) -> Option<ID3D12Resource>,
 ) -> Option<(ID3D12Resource, u64, Arc<Scratch<ID3D12Resource>>)> {
-    output_buffer_in(&SCRATCH, bytes, make)
+    let figures = crate::cardmem::figures().map(|f| (f.target(),f.used));
+    let limits = scratch::Limits::for_budget(figures,crate::cardmem::pressure_level()>0);
+    scratch::reserve(&SCRATCH,bytes,crate::frame::current(),std::time::Instant::now(),limits,make)
 }
 
+#[cfg(test)]
 fn output_buffer_in<T: Clone>(
-    scratch: &Mutex<ScratchPool<T>>,
-    bytes: u64,
-    make: impl FnOnce(u64) -> Option<T>,
-) -> Option<(T, u64, Arc<Scratch<T>>)> {
-    let len = bytes.checked_next_multiple_of(512)?;
-    if len == 0 || len > SCRATCH_BYTES {
-        return None;
-    }
-    let mut pool = scratch.lock().unwrap_or_else(|e| e.into_inner());
-    for arena in &pool.arenas {
-        // The pool is the only owner once all submitted work has retired.
-        // Only this lock can hand out a new reservation on an idle arena.
-        let at = if Arc::strong_count(arena) == 1 {
-            0
-        } else {
-            arena.used.load(Ordering::Relaxed)
-        };
-        if at + len <= SCRATCH_BYTES {
-            arena.used.store(at + len, Ordering::Relaxed);
-            return Some((arena.buffer.clone(), at, arena.clone()));
-        }
-    }
-    if pool.creating || pool.arenas.len() >= SCRATCH_ARENAS {
-        return None;
-    }
-    pool.creating = true;
-    drop(pool);
-    let buffer = make(SCRATCH_BYTES);
-    let mut pool = scratch.lock().unwrap_or_else(|e| e.into_inner());
-    pool.creating = false;
-    let arena = Arc::new(Scratch {
-        buffer: buffer?,
-        used: AtomicU64::new(len),
-    });
-    pool.arenas.push(arena.clone());
-    Some((arena.buffer.clone(), 0, arena))
+    pool: &Mutex<ScratchPool<T>>,bytes:u64,make:impl FnOnce(u64)->Option<T>,
+) -> Option<(T,u64,Arc<Scratch<T>>)> {
+    scratch::reserve(pool,bytes,0,std::time::Instant::now(),scratch::Limits {arenas:2,create:true},make)
 }
 
 fn pass() -> Option<&'static Pass> {
@@ -571,6 +518,8 @@ mod tests {
                 (512, 512, 16, Swizzle::SW_64KB_S, DXGI_FORMAT_BC5_UNORM),
                 (1024, 1024, 8, Swizzle::SW_64KB_D, DXGI_FORMAT_BC1_UNORM),
                 (1024, 1024, 16, Swizzle::SW_64KB_S, DXGI_FORMAT_BC7_UNORM),
+                (4096, 4096, 8, Swizzle::SW_64KB_S, DXGI_FORMAT_BC1_UNORM),
+                (4096, 4096, 16, Swizzle::SW_64KB_S, DXGI_FORMAT_BC7_UNORM),
                 (384, 256, 16, Swizzle::SW_4KB_S, DXGI_FORMAT_BC6H_UF16),
                 (512, 512, 8, Swizzle::SW_4KB_D, DXGI_FORMAT_BC4_UNORM),
             ] {
@@ -628,11 +577,17 @@ mod tests {
                         D3D12_RESOURCE_STATE_COMMON,
                     ))
                 };
-                let _dummy = output_buffer(512, make_output).expect("scratch reservation");
+                let pool = Mutex::new(ScratchPool::new());
+                let dummy = (output_bytes < SCRATCH_BYTES as usize)
+                    .then(|| output_buffer_in(&pool,512,make_output).expect("scratch reservation"));
                 let (output, output_at, scratch) =
-                    output_buffer(output_bytes as u64, make_output).expect("scratch output");
-                assert_ne!(output_at, 0, "test a nonzero scratch offset");
-                assert!(Arc::ptr_eq(&_dummy.2, &scratch));
+                    output_buffer_in(&pool,output_bytes as u64,make_output).expect("scratch output");
+                if let Some(dummy) = &dummy {
+                    assert_ne!(output_at,0,"test a nonzero scratch offset");
+                    assert!(Arc::ptr_eq(&dummy.2,&scratch));
+                } else {
+                    assert_eq!(output_at,0,"a complete 4K BC7 mip occupies the entire arena");
+                }
                 let readback = buffer(
                     &device,
                     D3D12_HEAP_TYPE_READBACK,

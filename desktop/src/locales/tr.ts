@@ -1,4 +1,5 @@
 export default {
+  "Auto matches your CPU. Manual choices use 5 to 8 rendering threads.": "Otomatik, işlemcinize göre seçer. Elle 5 ila 8 işleme iş parçacığı seçebilirsiniz.",
   "Kovak": "Kovak",
   "Aircraft Pitch Forward": "Burnu aşağı indir",
   "Lower the nose. Bind both pitch directions to use forward/back for throttle.": "Burnu aşağı indirir. İleri ve geri tuşlarıyla gazı ayarlamak için her iki yunuslama yönüne de tuş atayın.",

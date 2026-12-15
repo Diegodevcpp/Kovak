@@ -1,4 +1,5 @@
 export default {
+  "Auto matches your CPU. Manual choices use 5 to 8 rendering threads.": "Auto se adapta a tu CPU. Puedes elegir manualmente de 5 a 8 hilos de renderizado.",
   "Kovak": "Kovak",
   "Aircraft Pitch Forward": "Bajar el morro",
   "Lower the nose. Bind both pitch directions to use forward/back for throttle.": "Baja el morro. Asigna ambas direcciones de cabeceo para controlar el empuje con las teclas de avance y retroceso.",

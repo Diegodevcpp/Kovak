@@ -90,6 +90,7 @@ pub struct LaunchOptions {
     pub dlss_int8: String,
     pub rt: String,
     pub mip_bias: Option<f32>,
+    /// Zero selects CPU-aware automatic recording worker counts.
     pub subrender_workers: u8,
     pub lazy_pipelines: bool,
     pub prepare_mode: String,
@@ -130,7 +131,7 @@ impl Default for LaunchOptions {
             dlss_int8: "off".into(),
             rt: "hardware".into(),
             mip_bias: None,
-            subrender_workers: 8,
+            subrender_workers: 0,
             lazy_pipelines: false,
             prepare_mode: "full".into(),
             perf_overlay: false,
@@ -294,7 +295,10 @@ impl Config {
                     .ok()
                     .and_then(|exe| exe.parent().map(Path::to_owned));
                 let mut dirty = migrate_core_exe(&mut config.paths, beside.as_deref());
-                let clamped = config.launch.subrender_workers.clamp(5, 8);
+                let clamped = match config.launch.subrender_workers {
+                    0 => 0,
+                    n => n.clamp(5, 8),
+                };
                 if clamped != config.launch.subrender_workers {
                     config.launch.subrender_workers = clamped;
                     dirty = true;
@@ -386,8 +390,8 @@ impl Config {
             "Choose a supported shader preparation mode"
         );
         ensure!(
-            (5..=8).contains(&options.subrender_workers),
-            "Subrender workers must be between 5 and 8"
+            matches!(options.subrender_workers, 0 | 5..=8),
+            "Choose Auto or 5 to 8 rendering threads"
         );
         for (label, value) in [
             ("Stream budget", options.stream_budget),
@@ -547,6 +551,29 @@ pub fn migrate_core_exe(paths: &mut Paths, beside: Option<&Path>) -> bool {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn automatic_and_explicit_render_workers_survive_disk_round_trips() {
+        assert_eq!(Config::default().launch.subrender_workers,0);
+        for (given,expected) in [(0,0),(5,5),(6,6),(7,7),(8,8),(1,5),(255,8)] {
+            let root = tempfile::tempdir().unwrap();
+            let mut config = Config::default();
+            config.launch.subrender_workers = given;
+            let json = serde_json::to_vec(&config).unwrap();
+            fs::write(root.path().join("launcher-config.json"),json).unwrap();
+            let loaded = Config::load(root.path()).unwrap();
+            assert_eq!(loaded.launch.subrender_workers,expected);
+            loaded.validate().unwrap();
+            loaded.save(root.path()).unwrap();
+            assert_eq!(Config::load(root.path()).unwrap().launch.subrender_workers,expected);
+        }
+        for invalid in [1,4,9,255] {
+            let mut config = Config::default();
+            config.launch.subrender_workers = invalid;
+            assert!(config.validate().is_err());
+        }
+    }
+
 
     #[test]
     fn playstation_input_migrates_the_checkbox_and_round_trips_one_choice() {

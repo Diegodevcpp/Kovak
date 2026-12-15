@@ -1792,6 +1792,12 @@ mod tests {
             !key.to_string_lossy().starts_with("KOVAK_DLSS_INT8") || value.is_none()
         }));
 
+        for (workers, expected) in [(0,"auto"),(5,"5"),(6,"6"),(7,"7"),(8,"8")] {
+            config.launch.subrender_workers = workers;
+            let child = prepare_command(&config,&root,Kind::Play).unwrap();
+            let value = child.get_envs().find(|(key,_)| *key == "KOVAK_SUBRENDER_WORKERS").unwrap().1;
+            assert_eq!(value,Some(std::ffi::OsStr::new(expected)));
+        }
         config.launch.dlss_int8 = "m-int8".into();
         let child = prepare_command(&config, &root, Kind::Play).unwrap();
         let env: std::collections::HashMap<_, _> = child.get_envs().collect();

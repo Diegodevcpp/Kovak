@@ -541,3 +541,9 @@ test('key capture distinguishes numpad digits and respects layout letters', () =
     ['KeyW', 'ц', 'W'], ['NumpadEnter', 'Enter', 'Enter'],
   ]) assert.equal(token({ code, key }), expected, code)
 })
+
+test('rendering threads offers Auto without removing explicit worker counts', () => {
+  const field = launchFields.find(field => field.key === 'subrenderWorkers')
+  assert.deepEqual(field.choices.map(([value]) => value), ['0','5','6','7','8'])
+  assert.equal(field.choices[0][1], 'Auto')
+})

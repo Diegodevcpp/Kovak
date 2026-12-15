@@ -98,19 +98,9 @@ pub fn read_optional(path: &Path) -> Result<String> {
     }
 }
 
-pub fn atomic_write(path: &Path, data: &[u8]) -> Result<()> {
-    use std::io::Write;
-    let parent = path
-        .parent()
-        .context("Destination has no parent directory")?;
-    fs::create_dir_all(parent).with_context(|| format!("Creating {}", parent.display()))?;
-    let mut file = tempfile::NamedTempFile::new_in(parent)?;
-    file.write_all(data)?;
-    file.as_file().sync_all()?;
-    file.persist(path)
-        .with_context(|| format!("Replacing {}", path.display()))?;
-    Ok(())
-}
+mod persist;
+pub use persist::atomic_write;
+pub(crate) use persist::write_if_unchanged;
 
 pub fn path(data_dir: &Path) -> std::path::PathBuf {
     data_dir.join("7952987A").join("settings.ini")
@@ -256,7 +246,7 @@ pub fn save(data_dir: &Path, changes: &Values) -> Result<Values> {
     let before = read_optional(&path)?;
     let after = rewrite(&before, changes)?;
     if before != after || !path.exists() {
-        atomic_write(&path, after.as_bytes())?;
+        write_if_unchanged(&path, after.as_bytes(), &before)?;
     }
     Ok(parse(&after))
 }

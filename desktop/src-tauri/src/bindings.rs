@@ -694,13 +694,13 @@ pub fn save(path: &Path, bindings: Bindings) -> Result<BindingsPayload> {
         // The user may have edited the switch while the Keybinds tab was open.
         clean.enabled = on_disk.enabled;
     }
-    write_bindings(path, clean, &extras)
+    write_bindings(path, clean, &extras, &original)
 }
 
-fn write_bindings(path: &Path, clean: Bindings, extras: &str) -> Result<BindingsPayload> {
+fn write_bindings(path: &Path, clean: Bindings, extras: &str, before: &str) -> Result<BindingsPayload> {
     let mut ini = format_ini(&clean);
     ini.push_str(extras);
-    settings::atomic_write(path, ini.as_bytes())?;
+    settings::write_if_unchanged(path, ini.as_bytes(), before)?;
     Ok(BindingsPayload {
         path: path.to_owned(),
         exists: true,
@@ -726,10 +726,11 @@ fn scan_enabled(text: &str) -> Option<bool> {
 /// Project Kovak's mouse and keyboard back on for TrueKeys / input-mod users.
 pub fn reset(path: &Path) -> Result<BindingsPayload> {
     let mut defaults = Bindings::default();
-    if let Some(enabled) = scan_enabled(&settings::read_optional(path)?) {
+    let before = settings::read_optional(path)?;
+    if let Some(enabled) = scan_enabled(&before) {
         defaults.enabled = enabled;
     }
-    write_bindings(path, defaults, "")
+    write_bindings(path, defaults, "", &before)
 }
 
 #[cfg(test)]
