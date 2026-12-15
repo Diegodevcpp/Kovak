@@ -7,7 +7,8 @@ use std::path::PathBuf;
 
 fn main() {
     let root = std::env::var_os("KOVAK_DEFLATE_SRC").map(PathBuf::from).unwrap_or_else(|| {
-        std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("..").join("..").join("vendor").join("libdeflate-1.27")
+        // Relative compiler inputs keep __FILE__ in native assertions portable.
+        std::path::Path::new("..").join("..").join("vendor").join("libdeflate-1.27")
     });
     println!("cargo:rerun-if-env-changed=KOVAK_DEFLATE_SRC");
     println!("cargo:rerun-if-changed={}", root.display());

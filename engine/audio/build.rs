@@ -45,7 +45,8 @@ fn listed(root: &Path, mk: &str, var: &str) -> Vec<PathBuf> {
 
 fn main() {
     let root = std::env::var_os("KOVAK_OPUS_SRC").map(PathBuf::from).unwrap_or_else(|| {
-        Path::new(env!("CARGO_MANIFEST_DIR")).join("..").join("..").join("vendor").join("opus-1.5.2")
+        // Relative compiler inputs keep __FILE__ in native assertions portable.
+        Path::new("..").join("..").join("vendor").join("opus-1.5.2")
     });
     println!("cargo:rerun-if-env-changed=KOVAK_OPUS_SRC");
     println!("cargo:rerun-if-changed={}", root.display());
