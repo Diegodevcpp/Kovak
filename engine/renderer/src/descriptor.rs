@@ -14,6 +14,7 @@ use crate::resource::{Memory, PAGEABLE_IIDS};
 
 pub(crate) mod host;
 mod slots;
+mod buffer_index;
 mod setnames;
 pub(crate) mod stage;
 

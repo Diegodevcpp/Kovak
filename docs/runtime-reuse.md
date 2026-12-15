@@ -67,3 +67,35 @@ rustc -O --edition 2024 engine/renderer/benches/mip_retirement.rs -o target/mip-
 ```
 
 Final local CPU timings across 1,000 synthetic frames were 0.666 ms to 0.142 ms at 64 drops/frame, 12.594 ms to 3.050 ms at 1,024 drops/frame, and 1.683 ms to 0.755 ms for a disordered 64-drop stream. They exclude GPU execution and do not establish gameplay FPS gains.
+
+## Buffer descriptor metadata and barrier packet storage
+
+Buffer-view membership is now a bounded atomic bitmap instead of a mutex-protected BTreeSet. Changed slots use a second bitmap with one summary bit per dirty leaf word, replacing the mutex-protected HashSet. Membership lookup is constant time; sparse drains inspect summary words and selected leaves instead of locking, hashing, allocating and dropping set storage. Bitmap storage has a fixed ceiling of two bits per title slot plus one summary bit per 64 slots (32,000+256 bytes for 128,000 slots).
+
+Each producer publishes a leaf bit before its summary bit with release ordering. A drain takes summary and leaf words with atomic exchanges. A racing event is consumed in the current pass or leaves its summary for the next pass; a late summary may cause one harmless empty scan. Removing a buffer invalidates its old slot; freeing a title slot reports an event without removing membership, matching the existing lifetime policy. Repeated writes coalesce. Snapshots are ordered by slot and observe individual atomic words while producers run; all quiescent results match the old sets. HostHeap's descriptor creation guards, ready-key publication, kept resources, range resolution and GPU fences are unchanged.
+
+Set KOVAK_OPT_BUFFER_INDEX=0 to use the original locked backend for comparison. This metadata-only switch is excluded from the warm pipeline manifest identity and does not alter title shaders or PSO descriptions. Unit tests compare 320,000 randomized operations against the old backend, cover 64/4096-slot boundaries and partial final words, force summary/leaf drain races, and check concurrent producers with a draining consumer.
+
+Deferred enhanced-barrier packets now keep up to four group headers, payload references and replay headers inline. Larger packets use ordinary heap storage. Retained resource references, record lengths, command ordering and fallback barriers remain the same. The record-byte test covers zero through 256 groups, including the inline/spill boundary.
+
+Reproduce the metadata-only comparison (no D3D12 or game required):
+
+    rustc -O --edition 2024 engine/renderer/benches/buffer_index.rs -o target/buffer-index-bench.exe
+    .\target\buffer-index-bench.exe
+
+The test alternates the two production backends, discards the first sample and reports medians of five samples. Both backends must produce identical checksums. Local results were:
+
+| Workload | Locked (ms) | Atomic (ms) |
+| --- | ---: | ---: |
+| 1,000,000 empty change drains | 14.208 | 16.443 |
+| 1,000,000 membership lookups | 65.511 | 2.382 |
+| 300,000 updates with periodic drains | 49.775 | 7.171 |
+| 1,000 sparse update/drain frames | 2.080 | 0.599 |
+| 128 full membership snapshots | 8.949 | 4.998 |
+| Eight writers, 80,000 updates each | 294.515 | 4.817 |
+
+The empty case is about 2.2 ns slower per call locally because it reads the summary array; it skips atomic exchanges for empty summary words. This is a measured tradeoff, not a claim that every input is faster.
+
+These are CPU metadata timings against Kovak's previous backend, not full frame timings or an upstream gameplay comparison. The comparison leaves rendering quality and GPU work unchanged; it does not establish a higher FPS than another project.
+
+Final validation for this batch passed the full runtime/CLI checks (including 635 renderer tests), the normal runtime build, the 64-round physical Radeon copy/lifetime test, and the source privacy scan. No game was launched.

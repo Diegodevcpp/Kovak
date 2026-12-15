@@ -44,6 +44,10 @@ diagnostics = []
 aftermath = []
 
 [[bench]]
+name = "buffer_index"
+harness = false
+
+[[bench]]
 name = "descriptor_slots"
 harness = false
 

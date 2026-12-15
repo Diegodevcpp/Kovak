@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- Replaced buffer descriptor membership/change-set locks with bounded atomic bitmaps and a two-level dirty-word index. Retained the original locked backend behind KOVAK_OPT_BUFFER_INDEX=0, with randomized equivalence and concurrent drain checks.
+- Removed common-case heap allocations when recording and replaying up to four enhanced-barrier groups; larger packets spill normally and preserve record bytes.
+
 - Added CPU-aware Auto rendering threads (6 on up to 12 logical CPUs, 7 on 14, 8 on larger CPUs); saved manual choices remain explicit. Streaming and submission defaults now also protect 16-thread CPUs.
 - Reworked GPU detile scratch into frame-sealed, VRAM-aware 16 MiB arenas with bounded growth, CPU fallback, off-lock idle retirement on subsequent streaming, and creation-failure recovery. Full 4K BC7 mips now fit.
 - Added bounded retries for transient Windows settings/config/binding replacement locks, with concurrent-edit guards for settings and bindings.

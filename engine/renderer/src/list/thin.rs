@@ -1600,10 +1600,10 @@ extern "system" fn barrier_groups(this: This, count: u32, groups: *const u8) {
     // SAFETY: as above.
     let gs = unsafe { std::slice::from_raw_parts(groups.cast::<Group>(), count as usize) };
     let f = front(this);
-    let mut heads: Vec<u64> = Vec::with_capacity(gs.len());
-    let mut blobs: Vec<&[u8]> = Vec::with_capacity(gs.len());
+    let mut args: smallvec::SmallVec<[u64; 6]> = smallvec::smallvec![u64::from(count), 1];
+    let mut blobs: smallvec::SmallVec<[&[u8]; 4]> = smallvec::SmallVec::with_capacity(gs.len());
     for g in gs {
-        heads.push(u64::from(g.kind) | u64::from(g.count) << 32);
+        args.push(u64::from(g.kind) | u64::from(g.count) << 32);
         let size = group_record_size(g.kind).unwrap_or(0);
         let bytes = bytes_of(g.records, size * g.count as usize);
         // Retain every `ID3D12Resource*` referenced by texture (offset 24, stride 64)
@@ -1623,8 +1623,6 @@ extern "system" fn barrier_groups(this: This, count: u32, groups: *const u8) {
         }
         blobs.push(bytes);
     }
-    let mut args = vec![u64::from(count), 1];
-    args.extend_from_slice(&heads);
     f.put_with(BARRIER_GROUPS, &args, &blobs);
 }
 
@@ -1820,7 +1818,45 @@ fn commands(mut stream: &[u64]) -> impl Iterator<Item = (u64, &[u64])> {
     })
 }
 
-/// Makes the calls of a stream on `list`: how many, and whether the last
+/// Recreate temporary group headers; record payloads still borrow the stream.
+fn restored_groups(w: &[u64], n: usize) -> smallvec::SmallVec<[Group; 4]> {
+    let mut groups = smallvec::SmallVec::with_capacity(n);
+    let mut from = 2 + n;
+    for k in 0..n {
+        let head = w[2 + k];
+        let (kind, count) = (head as u32, (head >> 32) as u32);
+        let bytes = group_record_size(kind).unwrap_or(0) * count as usize;
+        groups.push(Group { kind, count, records: at(w, from, bytes) });
+        from += bytes.div_ceil(8);
+    }
+    groups
+}
+
+#[test]
+fn barrier_group_inline_and_spilled_headers_preserve_every_record_byte() {
+    for n in [0,1,2,3,4,5,32,256] {
+        let mut packet = vec![n as u64,1];
+        for k in 0..n { packet.push((k%3) as u64 | ((k%5+1) as u64)<<32); }
+        let mut expected = Vec::new();
+        for k in 0..n {
+            let size = group_record_size((k%3) as u32).unwrap()*(k%5+1);
+            let words: Vec<u64> = (0..size/8).map(|word| ((k as u64)<<32)|word as u64).collect();
+            packet.extend_from_slice(&words);
+            expected.push(words);
+        }
+        let groups = restored_groups(&packet,n);
+        assert_eq!(groups.spilled(),n>4);
+        assert_eq!(groups.len(),n);
+        for (k,group) in groups.iter().enumerate() {
+            assert_eq!((group.kind,group.count),((k%3) as u32,(k%5+1) as u32));
+            // SAFETY: these pointers borrow the live packet's aligned u64 payloads.
+            let words = unsafe {std::slice::from_raw_parts(group.records.cast::<u64>(),expected[k].len())};
+            assert_eq!(words,expected[k]);
+        }
+    }
+}
+
+/// Makes the calls of a stream on the list: how many, and whether the last
 /// one closed it. A recording let go of passes its calls over (all but
 /// its reset and close, and the upload blocks it took).
 fn translate(list: This, stream: &[u64], abandoned: &AtomicBool) -> (u64, bool) {
@@ -1868,15 +1904,7 @@ fn translate(list: This, stream: &[u64], abandoned: &AtomicBool) -> (u64, bool) 
                     super::barrier_groups(list, n as u32, std::ptr::null());
                     continue;
                 }
-                let mut groups: Vec<Group> = Vec::with_capacity(n);
-                let mut from = 2 + n;
-                for k in 0..n {
-                    let head = w[2 + k];
-                    let (kind, count) = (head as u32, (head >> 32) as u32);
-                    let bytes = group_record_size(kind).unwrap_or(0) * count as usize;
-                    groups.push(Group { kind, count, records: at(w, from, bytes) });
-                    from += bytes.div_ceil(8);
-                }
+                let groups = restored_groups(w, n);
                 super::barrier_groups(list, n as u32, groups.as_ptr().cast());
             }
             VIEWPORTS => state::viewports(list, n as u32, at(w, 1, n)),
