@@ -1745,7 +1745,7 @@ static HITCH_DRAWN_PREV: std::sync::atomic::AtomicU64 = std::sync::atomic::Atomi
 
 #[inline]
 pub(crate) fn note_hitch_us(slot: usize, us: u64) {
-    if us > 0 && hitch_threshold_us() != 0 {
+    if us > 0 && (hitch_threshold_us() != 0 || crate::performance::enabled()) {
         HITCH_US[slot].fetch_add(us, Ordering::Relaxed);
     }
 }
@@ -14995,7 +14995,7 @@ impl Meter {
         let drawn_now = crate::draw::drawn();
         let frame_draws = drawn_now.saturating_sub(HITCH_DRAWN_PREV.swap(drawn_now, Ordering::Relaxed));
         let thresh = hitch_threshold_us();
-        let [copies, back] = if thresh != 0 {
+        let [copies, back] = if thresh != 0 || crate::performance::enabled() {
             [
                 self.prep_copies.sample(PREPARING.each_ref().map(|v| v.load(Ordering::Relaxed))),
                 self.back_copies.sample(COPY_BACK.each_ref().map(|v| v.load(Ordering::Relaxed))),
@@ -15005,6 +15005,19 @@ impl Meter {
         };
         if let Some(before) = self.presented.replace(now) {
             let dt_us = (now - before).as_micros().min(u128::from(u32::MAX)) as u32;
+            if crate::performance::enabled() {
+                crate::performance::frame(now, kovak_metrics::Frame {
+                    interval_us: (now - before).as_micros().min(u128::from(u64::MAX)) as u64,
+                    present_us: h_us[HITCH_PRESENT],
+                    prepare_us: h_us[HITCH_PREP],
+                    gpu_wait_us: h_us[HITCH_GPU_WAIT],
+                    pipeline_wait_us: h_us[HITCH_PSO_WAIT],
+                    copied_bytes: copies[1], copyback_bytes: back[1],
+                    draws: frame_draws, pipelines: crate::pipeline::making(),
+                    flags: if crate::pipeline::startup_active() { kovak_metrics::STARTUP } else { 0 },
+                    ..Default::default()
+                });
+            }
             self.intervals.push(dt_us);
             if thresh > 0 && u64::from(dt_us) >= thresh && !crate::pipeline::startup_active() {
                 // Samples overlap across workers and nested waits. They
@@ -15060,7 +15073,7 @@ impl Meter {
         });
         let prep = PREPARING.each_ref().map(|v| v.swap(0, Ordering::Relaxed));
         let back = COPY_BACK.each_ref().map(|v| v.swap(0, Ordering::Relaxed));
-        if thresh != 0 {
+        if thresh != 0 || crate::performance::enabled() {
             self.prep_copies.drained(prep);
             self.back_copies.drained(back);
         }

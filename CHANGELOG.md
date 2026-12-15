@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Added opt-in runtime frame capture with bounded background writing and timed finalization.
+- Added `kovak benchmark` validation, summaries, JSON/timeline/hitch exports, and quality-aware comparison/regression gates.
 - Replaced duplicated shader dominator analysis with a shared hybrid bit-vector/semidominator engine.
 - Replaced repeated irreducible-loop reachability searches with deterministic strongly connected components and register liveness sweeps with a predecessor worklist.
 - Added bounded offline work leases, cancellation, draining, dynamic worker-limit wakeups, and fair priority for previously drawn shaders.

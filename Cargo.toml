@@ -12,6 +12,7 @@ publish = false
 [workspace.dependencies]
 # Internal crates
 kovak-config = { path = "engine/configuration" }
+kovak-metrics = { path = "engine/measurement" }
 kovak-core = { path = "engine/foundation" }
 kovak-pe = { path = "engine/executable" }
 kovak-loader = { path = "engine/loader" }

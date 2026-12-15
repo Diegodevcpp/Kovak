@@ -14,6 +14,7 @@ path = "src/main.rs"
 [dependencies]
 kovak-config.workspace = true
 kovak-pipeline.workspace = true
+kovak-metrics.workspace = true
 kovak-core.workspace = true
 kovak-pe.workspace = true
 kovak-loader.workspace = true
@@ -52,3 +53,6 @@ aftermath = ["kovak-hle/aftermath"]
 
 [lints]
 workspace = true
+
+[dev-dependencies]
+serde_json = "1"

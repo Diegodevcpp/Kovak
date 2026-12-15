@@ -19,6 +19,7 @@ on:
       - 'vendor/libdeflate-1.27/**'
       - 'engine/pipelines/**'
       - 'engine/telemetry/**'
+      - 'engine/measurement/**'
       - '.github/workflows/linux.yml'
       - 'runtime/src/**'
       - 'scripts/build-release.ps1'
@@ -42,4 +43,4 @@ jobs:
       - name: Test launcher and compiler setup without a game or network
         run: bash linux/tests/launcher.sh
       - name: Test paths, decoders and conversion cache on Linux
-        run: cargo test --locked --lib -p kovak-config -p kovak-core -p kovak-formats -p kovak-pipeline -p kovak-deflate -p kovak-opus
+        run: cargo test --locked --lib -p kovak-config -p kovak-metrics -p kovak-core -p kovak-formats -p kovak-pipeline -p kovak-deflate -p kovak-opus

@@ -1,0 +1,18 @@
+[package]
+name = "kovak-metrics"
+description = "Portable frame capture, streaming analysis, and benchmark comparison."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[lints]
+workspace = true
+
+[dev-dependencies]
+serde_json = "1"
+
+[[bench]]
+name = "measurement"
+harness = false

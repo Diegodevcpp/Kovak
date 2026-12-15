@@ -17,6 +17,11 @@ pub(crate) struct Cli {
 
 #[derive(Subcommand)]
 pub(crate) enum Command {
+    /// Analyze, validate, and compare portable runtime frame captures.
+    Benchmark {
+        #[command(subcommand)]
+        command: crate::commands::benchmark::BenchmarkCommand,
+    },
     /// Summarise one PE image: headers, sections, imports, TLS, build id.
     Inspect {
         file: PathBuf,
@@ -117,6 +122,12 @@ pub(crate) enum Command {
         /// programs share, or to run as a smaller card.
         #[arg(long, value_name = "MB")]
         card_budget: Option<u64>,
+        /// Record application present intervals to a new CSV file.
+        #[arg(long, value_name = "FILE")]
+        frame_capture: Option<PathBuf>,
+        /// Stop recording after this many seconds from the first interval.
+        #[arg(long, value_parser = clap::value_parser!(u64).range(1..=86400))]
+        capture_seconds: Option<u64>,
         /// Arguments for the title, after `--` (it reads the whole command
         /// line; a title that relaunches itself passes some).
         #[arg(last = true)]

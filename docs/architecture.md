@@ -67,6 +67,8 @@ The post-v1.0.0 shader graph engine, preparation queue, renderer stage index, an
 
 ## Validation
 
+`engine/measurement/` provides portable frame capture, streaming protocol validation, interval statistics, hitch timelines, and comparison policy. The renderer's `performance` module supplies opt-in samples; `kovak benchmark` analyzes captures without initializing graphics. See [benchmarking](benchmarking.md).
+
 The renderer's dynamic descriptor allocator is implemented in `engine/renderer/src/descriptor/slots.rs`. A hierarchical index skips full bitmap words, and bit-parallel matching finds contiguous runs within candidate words. Allocation order, fixed slots, resource retirement, and heap boundaries are preserved. See [descriptor allocation](descriptor-allocation.md) for the design, compatibility tests, and CPU benchmark.
 
 `scripts/check.ps1` runs shared configuration, engine, CLI, frontend, and native desktop checks. CLI integration tests start the actual binary to exercise profiles, explicit overrides, legacy variables, and discovery from another working directory. Desktop regressions cover deferred saves, stale replies, bindings, translated controls, mod actions, and console retention. Packaging fixtures verify the profile example and guide are shipped while personal `kovak.env` files remain outside package updates.

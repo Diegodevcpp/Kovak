@@ -17,6 +17,7 @@ node_modules/
 launcher-config.json
 kovak-portable.txt
 kovak.env
+*.kovak-frames.csv
 .vs/
 *.user
 .DS_Store

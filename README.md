@@ -44,6 +44,7 @@ Run `scripts/check.ps1` for the runtime and native launcher checks. Commit sourc
 
 - [Source layout and component boundaries](docs/architecture.md)
 - [Runtime profiles and custom launchers](docs/launch-profiles.md)
+- [Frame capture and benchmark comparison](docs/benchmarking.md)
 - [Runtime settings and command-line usage](docs/runtime.md)
 - [Linux setup](linux/README.md)
 - [Launcher development](desktop/README.md)

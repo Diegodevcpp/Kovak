@@ -4,6 +4,7 @@ use anyhow::Result;
 
 pub(crate) fn run(command: Command) -> Result<()> {
     match command {
+        Command::Benchmark { command } => crate::commands::benchmark::run(command),
         Command::Inspect {
             file,
             imports,
@@ -65,7 +66,17 @@ pub(crate) fn run(command: Command) -> Result<()> {
             stream_budget,
             card_budget,
             title_args,
+            frame_capture,
+            capture_seconds,
         } => {
+            let _capture = if execute {
+                Some(kovak_gpu::performance::CaptureGuard::start_from_environment(
+                    frame_capture.as_deref(), capture_seconds, env!("KOVAK_BUILD_ID")
+                ).map_err(anyhow::Error::msg)?)
+            } else {
+                anyhow::ensure!(frame_capture.is_none() && capture_seconds.is_none(), "frame capture requires --execute");
+                None
+            };
             // Mods load before the title is mapped and started, as upstream project's do.
             if execute {
                 mods::start_ultrawide(exe.parent());

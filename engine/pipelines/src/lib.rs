@@ -15,6 +15,11 @@ pub mod execution;
 
 pub use cache::{Cache, CacheKey, Conversion};
 
+/// A user-requested frame capture is local output, and must not enter source.
+pub fn ensure_capture_path(path: &std::path::Path) -> Result<(), String> {
+    kovak_core::ensure_outside_repo(path).map_err(|error| error.to_string())
+}
+
 /// A deterministic transformation of one input into one output.
 pub trait Converter: Send + Sync {
     /// Stable identifier, e.g. `"texture.detile"`. Part of the cache key.
