@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 1.2.0
 
 - Integrated contributor fixes for paired-build rollback validation, persistent save-failure status, unreadable shader input and failed-pipeline summaries, bounded Fast preparation workers, post-exit log draining, translations, and regression coverage.
 - Wake upload allocators when reusable heap space returns, including while another thread remains inside heap creation. Generation checks prevent lost notifications; pool checks and driver calls run outside the refill mutex.

@@ -219,7 +219,7 @@ checksum = "3bd1574e617a9a6c1f8f8181bd7e841e1f20e4277607ef28945765188d6284d4"
 
 [[package]]
 name = "kovak"
-version = "1.1.0"
+version = "1.2.0"
 dependencies = [
  "anyhow",
  "blake3",
@@ -245,11 +245,11 @@ dependencies = [
 
 [[package]]
 name = "kovak-config"
-version = "1.1.0"
+version = "1.2.0"
 
 [[package]]
 name = "kovak-core"
-version = "1.1.0"
+version = "1.2.0"
 dependencies = [
  "anyhow",
  "thiserror",
@@ -259,18 +259,18 @@ dependencies = [
 
 [[package]]
 name = "kovak-deflate"
-version = "1.1.0"
+version = "1.2.0"
 dependencies = [
  "cc",
 ]
 
 [[package]]
 name = "kovak-formats"
-version = "1.1.0"
+version = "1.2.0"
 
 [[package]]
 name = "kovak-game"
-version = "1.1.0"
+version = "1.2.0"
 dependencies = [
  "kovak-core",
  "kovak-formats",
@@ -284,7 +284,7 @@ dependencies = [
 
 [[package]]
 name = "kovak-gpu"
-version = "1.1.0"
+version = "1.2.0"
 dependencies = [
  "anyhow",
  "blake3",
@@ -304,7 +304,7 @@ dependencies = [
 
 [[package]]
 name = "kovak-hle"
-version = "1.1.0"
+version = "1.2.0"
 dependencies = [
  "blake3",
  "kovak-core",
@@ -325,7 +325,7 @@ dependencies = [
 
 [[package]]
 name = "kovak-loader"
-version = "1.1.0"
+version = "1.2.0"
 dependencies = [
  "anyhow",
  "blake3",
@@ -340,21 +340,21 @@ dependencies = [
 
 [[package]]
 name = "kovak-metrics"
-version = "1.1.0"
+version = "1.2.0"
 dependencies = [
  "serde_json",
 ]
 
 [[package]]
 name = "kovak-opus"
-version = "1.1.0"
+version = "1.2.0"
 dependencies = [
  "cc",
 ]
 
 [[package]]
 name = "kovak-pe"
-version = "1.1.0"
+version = "1.2.0"
 dependencies = [
  "object",
  "thiserror",
@@ -362,7 +362,7 @@ dependencies = [
 
 [[package]]
 name = "kovak-pipeline"
-version = "1.1.0"
+version = "1.2.0"
 dependencies = [
  "anyhow",
  "blake3",
@@ -373,7 +373,7 @@ dependencies = [
 
 [[package]]
 name = "kovak-shader"
-version = "1.1.0"
+version = "1.2.0"
 dependencies = [
  "blake3",
  "kovak-tracy",
@@ -385,7 +385,7 @@ dependencies = [
 
 [[package]]
 name = "kovak-tracy"
-version = "1.1.0"
+version = "1.2.0"
 dependencies = [
  "tracy-client",
  "tracy-client-sys",
@@ -394,7 +394,7 @@ dependencies = [
 
 [[package]]
 name = "kovak-ultrawide"
-version = "1.1.0"
+version = "1.2.0"
 dependencies = [
  "miniz_oxide",
 ]

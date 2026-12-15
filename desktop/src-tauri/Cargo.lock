@@ -1825,11 +1825,11 @@ dependencies = [
 
 [[package]]
 name = "kovak-config"
-version = "1.1.0"
+version = "1.2.0"
 
 [[package]]
 name = "kovak-launcher"
-version = "1.1.0"
+version = "1.2.0"
 dependencies = [
  "anyhow",
  "kovak-config",
