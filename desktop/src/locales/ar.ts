@@ -1051,5 +1051,16 @@ export default {
   "{0}/{1} Verified": "تم التحقق من {0}/{1}",
   "{0}/{1} runtimes verified": "مكونات التشغيل التي تم التحقق منها: {0}/{1}",
   "−1 Level": "خفض مستوى واحد",
-  "−2 Levels": "خفض مستويين"
+  "−2 Levels": "خفض مستويين",
+  "HDR peak brightness": "أقصى سطوع في HDR",
+  "HDR black level": "مستوى الأسود في HDR",
+  "HDR brightness": "سطوع HDR",
+  "HDR HUD brightness": "سطوع واجهة اللعب في HDR",
+  "Turn on HDR in your display settings first.": "فعّل HDR أولًا في إعدادات العرض.",
+  "Set this to the peak brightness of your display.": "اضبطه على أقصى سطوع لشاشتك.",
+  "Lower gives deeper blacks. Raise it if shadows lose detail.": "القيمة الأقل تمنح أسود أعمق. ارفعها إذا فقدت الظلال تفاصيلها.",
+  "Overall brightness of the picture in HDR.": "السطوع العام للصورة في HDR.",
+  "Brightness of the HUD, menus and overlays in HDR.": "سطوع واجهة اللعب والقوائم والطبقات المعروضة في HDR.",
+  "Turn on HDR10 above to adjust this.": "فعّل HDR10 أعلاه لتعديل هذا الإعداد.",
+  "{0} nits": "{0} نت"
 } satisfies Record<string, string>

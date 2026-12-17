@@ -1298,5 +1298,16 @@ export default {
   "{0}/{1} runtimes verified": "{0}/{1} composants vérifiés",
   "{0}: {1} PC Setup {2} not applied yet ({3}). Apply them below and try again.": "{0} : {1} correctif(s) de Configuration PC {2} pas encore appliqué(s) ({3}). Appliquez-les ci-dessous puis réessayez.",
   "−1 Level": "−1 niveau",
-  "−2 Levels": "−2 niveaux"
+  "−2 Levels": "−2 niveaux",
+  "HDR peak brightness": "Luminosité maximale HDR",
+  "HDR black level": "Niveau de noir HDR",
+  "HDR brightness": "Luminosité HDR",
+  "HDR HUD brightness": "Luminosité du HUD en HDR",
+  "Turn on HDR in your display settings first.": "Activez d’abord le HDR dans les paramètres d’affichage.",
+  "Set this to the peak brightness of your display.": "Réglez-la sur la luminosité maximale de votre écran.",
+  "Lower gives deeper blacks. Raise it if shadows lose detail.": "Plus bas donne des noirs plus profonds. Augmentez-le si les ombres perdent des détails.",
+  "Overall brightness of the picture in HDR.": "Luminosité générale de l’image en HDR.",
+  "Brightness of the HUD, menus and overlays in HDR.": "Luminosité du HUD, des menus et des incrustations en HDR.",
+  "Turn on HDR10 above to adjust this.": "Activez le HDR10 ci-dessus pour modifier ce réglage.",
+  "{0} nits": "{0} nits"
 } satisfies Record<string, string>

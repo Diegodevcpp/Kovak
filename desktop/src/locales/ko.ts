@@ -1267,5 +1267,16 @@ export default {
   "{0}/{1} Verified": "{0}/{1} 검증됨",
   "{0}/{1} runtimes verified": "런타임 {0}/{1} 검증됨",
   "−1 Level": "−1단계",
-  "−2 Levels": "−2단계"
+  "−2 Levels": "−2단계",
+  "HDR peak brightness": "HDR 최대 밝기",
+  "HDR black level": "HDR 검은색 레벨",
+  "HDR brightness": "HDR 밝기",
+  "HDR HUD brightness": "HDR HUD 밝기",
+  "Turn on HDR in your display settings first.": "먼저 디스플레이 설정에서 HDR을 켜세요.",
+  "Set this to the peak brightness of your display.": "디스플레이의 최대 밝기에 맞춰 설정하세요.",
+  "Lower gives deeper blacks. Raise it if shadows lose detail.": "낮출수록 검은색이 더 깊어집니다. 어두운 부분의 디테일이 사라지면 높이세요.",
+  "Overall brightness of the picture in HDR.": "HDR 화면의 전체 밝기입니다.",
+  "Brightness of the HUD, menus and overlays in HDR.": "HDR에서 HUD, 메뉴, 오버레이의 밝기입니다.",
+  "Turn on HDR10 above to adjust this.": "이 설정을 변경하려면 위에서 HDR10을 켜세요.",
+  "{0} nits": "{0}니트"
 } satisfies Record<string, string>

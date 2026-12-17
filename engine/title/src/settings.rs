@@ -71,6 +71,9 @@ pub enum Target {
     DisplayMode,
     /// HDR10 output (`kovak_gpu::hdr::ask_hdr`): 0 off (SDR), 1 on (HDR10).
     Hdr,
+    /// Nits the title's interface planes and the layer's overlays are
+    /// shown at on an HDR10 output (`kovak_gpu::hdr::ask_paper_white`).
+    HdrPaperWhite,
     /// Composite draw distance scale (`lod_scale`, `grass_lod`, and inverse
     /// `small_cull_threshold` for `< 100%`) applied dynamically to un-overridden fields.
     DrawScale,
@@ -104,6 +107,7 @@ impl Target {
             Target::ScreenEffect(_) => Some("on"),
             Target::DisplayMode => Some("borderless"),
             Target::Hdr => Some("off"),
+            Target::HdrPaperWhite => Some("150"),
             Target::DrawScale | Target::CrowdDensity | Target::TrafficDensity | Target::PanelScale => Some("100%"),
         }
     }
@@ -128,6 +132,7 @@ impl Target {
             | Target::ScreenEffect(_)
             | Target::DisplayMode
             | Target::Hdr
+            | Target::HdrPaperWhite
             | Target::CrowdDensity
             | Target::TrafficDensity
             | Target::PanelScale => false,
@@ -338,6 +343,26 @@ const PANEL_SCALES: &[Choice] = &[
     c("200%", 2.0),
 ];
 
+/// Nits for the title's HDR peak brightness.
+const HDR_PEAKS: &[Choice] = &[
+    c("400", 400.0), c("500", 500.0), c("600", 600.0), c("700", 700.0), c("800", 800.0),
+    c("900", 900.0), c("1000", 1000.0), c("1100", 1100.0), c("1200", 1200.0), c("1300", 1300.0),
+    c("1400", 1400.0), c("1500", 1500.0), c("1600", 1600.0), c("1700", 1700.0), c("1800", 1800.0),
+    c("1900", 1900.0), c("2000", 2000.0), c("2500", 2500.0), c("3000", 3000.0), c("4000", 4000.0),
+];
+/// The title's 0 to 100 HDR sliders, in steps of 5.
+const HDR_LEVELS: &[Choice] = &[
+    c("0", 0.0), c("5", 5.0), c("10", 10.0), c("15", 15.0), c("20", 20.0), c("25", 25.0),
+    c("30", 30.0), c("35", 35.0), c("40", 40.0), c("45", 45.0), c("50", 50.0), c("55", 55.0),
+    c("60", 60.0), c("65", 65.0), c("70", 70.0), c("75", 75.0), c("80", 80.0), c("85", 85.0),
+    c("90", 90.0), c("95", 95.0), c("100", 100.0),
+];
+/// Nits for the interface's white on an HDR10 output (BT.2408 puts it at 203).
+const HDR_PAPER_WHITES: &[Choice] = &[
+    c("80", 80.0), c("100", 100.0), c("120", 120.0), c("150", 150.0), c("180", 180.0),
+    c("203", 203.0), c("250", 250.0), c("300", 300.0), c("400", 400.0), c("500", 500.0),
+];
+
 const DENSITY_SCALE: &[Choice] = &[
     c("0%", 0.0),
     c("10%", 0.10),
@@ -426,6 +451,63 @@ pub const SETTINGS: &[Setting] = &[
         choices: &[c("off", 0.0), c("on", 1.0)],
         when: When::Start("the title queries HDR capability once at startup"),
         env: Some("KOVAK_HDR"),
+    },
+    // The title's HDR fields, in its graphics part beside gamma: the
+    // hdrPeakBrightness, hdrBlackLevels and hdrIntensity of its
+    // settings.xml. Written into a live block they change nothing; the
+    // title takes them at its settings manager's apply. Their effect was
+    // measured on HDR10 captures (Game Bar, scRGB in nits) of one scene,
+    // switching through F10 a few seconds apart, as below.
+    Setting {
+        key: "hdr_peak_brightness",
+        page: Page::Picture,
+        label: "HDR peak brightness",
+        about: "Brightest highlights in HDR, in nits. Set it to your display's peak brightness. The game's default is 1000.",
+        // graphics.hdrPeakBrightness (the title's default,
+        // hdrPeakBrightnessGameDefaultNits, is 1000): the brightest pixel
+        // went to about 450, 1050 and 1950 nits at 400, 1000 and 2000,
+        // the 99th percentile to 240, 370 and 480, while the median
+        // stayed near 50.
+        target: field(0x484, Kind::U32),
+        choices: HDR_PEAKS,
+        when: When::Now,
+        env: None,
+    },
+    Setting {
+        key: "hdr_black_level",
+        page: Page::Picture,
+        label: "HDR black level",
+        about: "How dark the shadows get in HDR. Lower gives deeper blacks. The game's default is 50.",
+        // graphics.hdrBlackLevels: the darkest pixel went to about 0.21,
+        // 0.34 and 1.1 nits at 0, 50 and 100, the 0.1th percentile to
+        // 0.59, 0.75 and 1.37; the brighter pixels stayed.
+        target: field(0x488, Kind::U32),
+        choices: HDR_LEVELS,
+        when: When::Now,
+        env: None,
+    },
+    Setting {
+        key: "hdr_brightness",
+        page: Page::Picture,
+        label: "HDR brightness",
+        about: "Overall brightness of the picture in HDR. Highlights stay under the peak brightness. The game's default is 50.",
+        // graphics.hdrIntensity: the median went to about 9, 55 and 91
+        // nits at 0, 50 and 100; the brightest pixel stayed under the
+        // peak brightness (about 1020 nits at 100 with a 1000 peak).
+        target: field(0x474, Kind::U32),
+        choices: HDR_LEVELS,
+        when: When::Now,
+        env: None,
+    },
+    Setting {
+        key: "hdr_paper_white",
+        page: Page::Picture,
+        label: "HDR HUD brightness",
+        about: "Brightness of the HUD, the game's menus and the F9 and F10 overlays in HDR, in nits. The default is 150.",
+        target: Target::HdrPaperWhite,
+        choices: HDR_PAPER_WHITES,
+        when: When::Now,
+        env: Some("KOVAK_HDR_PAPER_WHITE"),
     },
     Setting {
         key: "frame_rate",
@@ -926,6 +1008,35 @@ mod tests {
         }
         assert!(mode.choices.iter().any(|c| c.text == "native" && c.value == 1.0));
         assert!(mode.choices.iter().any(|c| c.text == "quality" && c.value == 2.0 / 3.0));
+    }
+
+    #[test]
+    fn hdr_picture_settings_are_live_and_fit_the_menu() {
+        for (key, offset, first, last) in [
+            ("hdr_peak_brightness", Some(0x484), 400.0, 4000.0),
+            ("hdr_black_level", Some(0x488), 0.0, 100.0),
+            ("hdr_brightness", Some(0x474), 0.0, 100.0),
+            ("hdr_paper_white", None, 80.0, 500.0),
+        ] {
+            let def = SETTINGS.iter().find(|s| s.key == key).expect(key);
+            assert_eq!(def.page, Page::Picture, "{key}");
+            assert_eq!(def.when, When::Now, "{key}");
+            match offset {
+                Some(at) => assert_eq!(def.target, field(at, Kind::U32), "{key}"),
+                None => {
+                    assert_eq!(def.target, Target::HdrPaperWhite);
+                    assert!(!def.target.in_block());
+                    assert_eq!(def.env, Some("KOVAK_HDR_PAPER_WHITE"));
+                }
+            }
+            assert_eq!(def.choices.first().map(|c| c.value), Some(first), "{key}");
+            assert_eq!(def.choices.last().map(|c| c.value), Some(last), "{key}");
+            assert!(def.choices.windows(2).all(|w| w[0].value < w[1].value), "{key}");
+            assert!(def.label.len() < 32 && lines(def.about, 74) <= 2, "{key}: {}", def.about);
+        }
+        let hdr = SETTINGS.iter().position(|s| s.key == "hdr").unwrap();
+        let keys: Vec<_> = SETTINGS[hdr + 1..hdr + 5].iter().map(|s| s.key).collect();
+        assert_eq!(keys, ["hdr_peak_brightness", "hdr_black_level", "hdr_brightness", "hdr_paper_white"]);
     }
 
     #[test]

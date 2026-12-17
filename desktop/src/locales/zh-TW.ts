@@ -1296,5 +1296,16 @@ export default {
   "{0}: {1} PC Setup fixes are not applied yet ({2}). Apply them below and try again.": "{0}：還有 {1} 項電腦檢查修復尚未應用（{2}）。請在下方應用後重試。",
   "{0}: {1} PC Setup {2} not applied yet ({3}). Apply them below and try again.": "{0}：「電腦設定」中還有 {1} 項修復{2}尚未套用（{3}）。請在下方套用後再試一次。",
   "−1 Level": "降低 1 級",
-  "−2 Levels": "降低 2 級"
+  "−2 Levels": "降低 2 級",
+  "HDR peak brightness": "HDR 峰值亮度",
+  "HDR black level": "HDR 黑色層級",
+  "HDR brightness": "HDR 亮度",
+  "HDR HUD brightness": "HDR 介面亮度",
+  "Turn on HDR in your display settings first.": "請先在顯示設定中開啟 HDR。",
+  "Set this to the peak brightness of your display.": "設為顯示器的峰值亮度。",
+  "Lower gives deeper blacks. Raise it if shadows lose detail.": "數值越低，黑色越深。暗部細節遺失時請調高。",
+  "Overall brightness of the picture in HDR.": "HDR 畫面的整體亮度。",
+  "Brightness of the HUD, menus and overlays in HDR.": "HDR 下遊戲介面、選單和覆蓋層的亮度。",
+  "Turn on HDR10 above to adjust this.": "開啟上方的 HDR10 後即可調整。",
+  "{0} nits": "{0} 尼特"
 } satisfies Record<string, string>

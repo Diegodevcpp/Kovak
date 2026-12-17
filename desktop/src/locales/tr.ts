@@ -1051,5 +1051,16 @@ export default {
   "{0}/{1} Verified": "{0}/{1} doğrulandı",
   "{0}/{1} runtimes verified": "{0}/{1} bileşen doğrulandı",
   "−1 Level": "−1 seviye",
-  "−2 Levels": "−2 seviye"
+  "−2 Levels": "−2 seviye",
+  "HDR peak brightness": "HDR tepe parlaklığı",
+  "HDR black level": "HDR siyah seviyesi",
+  "HDR brightness": "HDR parlaklığı",
+  "HDR HUD brightness": "HDR HUD parlaklığı",
+  "Turn on HDR in your display settings first.": "Önce ekran ayarlarında HDR'yi açın.",
+  "Set this to the peak brightness of your display.": "Bunu ekranınızın tepe parlaklığına ayarlayın.",
+  "Lower gives deeper blacks. Raise it if shadows lose detail.": "Düşük değer daha derin siyahlar verir. Gölgelerde ayrıntı kayboluyorsa artırın.",
+  "Overall brightness of the picture in HDR.": "HDR'de görüntünün genel parlaklığı.",
+  "Brightness of the HUD, menus and overlays in HDR.": "HDR'de HUD, menüler ve ekran katmanlarının parlaklığı.",
+  "Turn on HDR10 above to adjust this.": "Bunu ayarlamak için yukarıdaki HDR10'u açın.",
+  "{0} nits": "{0} nit"
 } satisfies Record<string, string>

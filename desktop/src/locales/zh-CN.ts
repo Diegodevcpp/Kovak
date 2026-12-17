@@ -1252,5 +1252,16 @@ export default {
   "{0}/{1} runtimes verified": "已校验 {0}/{1} 项运行库",
   "{0}: {1} PC Setup {2} not applied yet ({3}). Apply them below and try again.": "{0}：「电脑检查」中还有 {1} 项修复{2}尚未应用（{3}）。请在下方应用后重试。",
   "−1 Level": "降低 1 级",
-  "−2 Levels": "降低 2 级"
+  "−2 Levels": "降低 2 级",
+  "HDR peak brightness": "HDR 峰值亮度",
+  "HDR black level": "HDR 黑色电平",
+  "HDR brightness": "HDR 亮度",
+  "HDR HUD brightness": "HDR 界面亮度",
+  "Turn on HDR in your display settings first.": "请先在显示设置中开启 HDR。",
+  "Set this to the peak brightness of your display.": "设为显示器的峰值亮度。",
+  "Lower gives deeper blacks. Raise it if shadows lose detail.": "数值越低，黑色越深。暗部细节丢失时请调高。",
+  "Overall brightness of the picture in HDR.": "HDR 画面的整体亮度。",
+  "Brightness of the HUD, menus and overlays in HDR.": "HDR 下游戏界面、菜单和覆盖层的亮度。",
+  "Turn on HDR10 above to adjust this.": "开启上方的 HDR10 后即可调整。",
+  "{0} nits": "{0} 尼特"
 } satisfies Record<string, string>
