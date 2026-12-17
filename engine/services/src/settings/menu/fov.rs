@@ -189,7 +189,7 @@ fn drag(s: &mut State, column: f32, down: bool) -> bool {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::settings::menu::{Menu, act_on, close, show};
+    use crate::settings::menu::{HDR_FX_PAGE, Menu, act_on, close, show};
     use crate::settings::{file, first_person_fov, parse};
     use kovak_game::settings::{SETTINGS, Target};
 
@@ -215,6 +215,7 @@ mod tests {
             }],
             menu: Menu {
                 open: true,
+                page: HDR_FX_PAGE,
                 ..Menu::default()
             },
             manager: None,

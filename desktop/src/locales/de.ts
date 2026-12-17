@@ -1051,5 +1051,16 @@ export default {
   "{0}/{1} Verified": "{0}/{1} geprüft",
   "{0}/{1} runtimes verified": "{0}/{1} Runtimes geprüft",
   "−1 Level": "−1 Stufe",
-  "−2 Levels": "−2 Stufen"
+  "−2 Levels": "−2 Stufen",
+  "HDR peak brightness": "HDR-Spitzenhelligkeit",
+  "HDR black level": "HDR-Schwarzwert",
+  "HDR brightness": "HDR-Helligkeit",
+  "HDR HUD brightness": "HDR-Helligkeit des HUD",
+  "Turn on HDR in your display settings first.": "Aktiviere zuerst HDR in den Anzeigeeinstellungen.",
+  "Set this to the peak brightness of your display.": "Stelle hier die Spitzenhelligkeit deines Displays ein.",
+  "Lower gives deeper blacks. Raise it if shadows lose detail.": "Niedriger ergibt tieferes Schwarz. Erhöhe den Wert, wenn Schatten Details verlieren.",
+  "Overall brightness of the picture in HDR.": "Gesamthelligkeit des Bildes in HDR.",
+  "Brightness of the HUD, menus and overlays in HDR.": "Helligkeit von HUD, Menüs und Overlays in HDR.",
+  "Turn on HDR10 above to adjust this.": "Aktiviere oben HDR10, um das anzupassen.",
+  "{0} nits": "{0} Nits"
 } satisfies Record<string, string>

@@ -46,9 +46,12 @@ const ABOUT_ROWS: usize = 2;
 /// Rows of when its change takes effect.
 const EFFECT_ROWS: usize = 2;
 
-const PAGES: [Page; 2] = [Page::Picture, Page::Untested];
-const CONTROLS_PAGE: usize = 2;
-const PAGE_COUNT: usize = 3;
+const PICTURE_PAGE: usize = 0;
+const HDR_FX_PAGE: usize = 1;
+const UNTESTED_PAGE: usize = 2;
+const CONTROLS_PAGE: usize = 3;
+const PAGE_COUNT: usize = 4;
+const PAGE_NAMES: [&str; PAGE_COUNT] = ["Picture", "HDR & FX", "Untested", "Controls"];
 
 const AIM_SENS_STEPS: &[f32] = &[
     0.0004, 0.0006, 0.0008, 0.0010, 0.0012, 0.0015, 0.0018, 0.0022, 0.0026, 0.0030, 0.0040, 0.0050,
@@ -132,11 +135,30 @@ pub(super) struct Menu {
     note: Option<String>,
 }
 
-/// The options of settings page `page`, by index into the state's: not one given
-/// at the launch alone.
+/// Split `[picture]` only in F10. New settings stay on Picture unless routed here.
+fn picture_page(key: &str) -> usize {
+    match key {
+        "hdr" | "hdr_peak_brightness" | "hdr_black_level" | "hdr_brightness" | "hdr_paper_white"
+        | "gamma" | "first_person" | "first_person_fov" | "depth_of_field" | "vignette"
+        | "aim_vignette" | "dark_edges" | "heat_haze" | "motion_blur" | "motion_blur_limit"
+        | "motion_blur_scale" | "scaling_mode" | "taa" | "sync_interval" | "panel_scale" => HDR_FX_PAGE,
+        _ => PICTURE_PAGE,
+    }
+}
+
+/// Visible option indices in the settings table's order.
 fn on_page(s: &State, page: usize) -> Vec<usize> {
     (0..s.opts.len())
-        .filter(|&i| s.opts[i].def.page == PAGES[page] && !s.opts[i].def.at_launch() && !s.opts[i].def.ini_only())
+        .filter(|&i| {
+            let def = s.opts[i].def;
+            if def.at_launch() || def.ini_only() {
+                return false;
+            }
+            match def.page {
+                Page::Picture => picture_page(def.key) == page,
+                Page::Untested => page == UNTESTED_PAGE,
+            }
+        })
         .collect()
 }
 
@@ -681,8 +703,9 @@ fn when_text(when: When) -> (&'static str, Tone) {
 
 fn title_bar(page: usize) -> Row {
     let mut title = vec![span(1, "Settings", Tone::Heading)];
-    let mut column = 42;
-    for (i, name) in ["Picture", "Untested", "Controls"].iter().enumerate() {
+    // Reserve two bracket columns per tab and one space after each.
+    let mut column = COLUMNS - PAGE_NAMES.iter().map(|name| name.len() as u16 + 3).sum::<u16>();
+    for (i, name) in PAGE_NAMES.iter().enumerate() {
         let tone = if i == page { Tone::Value } else { Tone::Dim };
         let text = if i == page {
             format!("[{name}]")
@@ -880,9 +903,11 @@ fn show(s: &mut State) {
     let top = s.menu.top[page];
     let mut rows = Vec::new();
     rows.push(title_bar(page));
-    let about_page = match PAGES[page] {
-        Page::Picture => "Read in the title's code.",
-        Page::Untested => "Read by the title; their effect on this host is not known.",
+    let about_page = match page {
+        PICTURE_PAGE => "Read in the title's code.",
+        HDR_FX_PAGE => "HDR, camera, screen effects, and overlay options.",
+        UNTESTED_PAGE => "Read by the title; their effect on this host is not known.",
+        _ => unreachable!("Controls has its own panel"),
     };
     rows.push(row(
         Band::Plain,
@@ -951,7 +976,7 @@ fn show(s: &mut State) {
                 format!("Fixed by {var}={text} in the environment; the file's value is not used."),
                 Tone::Fixed,
                 if o.def.target == Target::UpscalerScale {
-                    super::ours_status(o.def.target)
+                    super::ours_status(o.def)
                 } else {
                     String::new()
                 },
@@ -966,7 +991,7 @@ fn show(s: &mut State) {
                 let running = if o.wanted != o.running && !matches!(when, When::Now | When::Reset) {
                     format!("This run: {}.", o.text(o.running))
                 } else {
-                    super::ours_status(o.def.target)
+                    super::ours_status(o.def)
                 };
                 (file::when(when), tone, running)
             }
@@ -1054,12 +1079,12 @@ mod tests {
                 let mut guard = state();
                 let s = guard.as_mut().unwrap();
                 s.live = true;
-                s.menu.page = 1;
-                let rows = on_page(s, 1);
+                s.menu.page = UNTESTED_PAGE;
+                let rows = on_page(s, UNTESTED_PAGE);
                 let row = rows.iter()
                     .position(|&i| s.opts[i].def.key == "reflection_quality")
                     .unwrap();
-                s.menu.cursor[1] = row;
+                s.menu.cursor[UNTESTED_PAGE] = row;
                 act_on(s, CONFIRM);
                 for &action in actions {
                     act_on(s, action);
@@ -1092,6 +1117,44 @@ mod tests {
         }
         std::fs::remove_file(path).unwrap();
         std::fs::remove_dir(root).unwrap();
+    }
+
+    #[test]
+    fn picture_and_hdr_fx_split_the_hdr_controls_from_the_picture_page() {
+        for key in ["hdr", "hdr_peak_brightness", "hdr_black_level", "hdr_brightness", "hdr_paper_white"] {
+            assert_eq!(picture_page(key), HDR_FX_PAGE, "{key}");
+        }
+        for key in ["display_mode", "upscaler", "frame_rate", "resolution"] {
+            assert_eq!(picture_page(key), PICTURE_PAGE, "{key}");
+        }
+        let keys = kovak_game::settings::SETTINGS.iter()
+            .filter(|def| def.page == Page::Picture && !def.at_launch() && !def.ini_only())
+            .map(|def| def.key)
+            .collect::<Vec<_>>();
+        for def in kovak_game::settings::SETTINGS.iter().filter(|def| def.page == Page::Picture) {
+            assert!(keys.contains(&def.key) || def.at_launch() || def.ini_only(), "{}", def.key);
+            assert!(
+                picture_page(def.key) == PICTURE_PAGE || picture_page(def.key) == HDR_FX_PAGE,
+                "{}",
+                def.key
+            );
+        }
+        assert_eq!(picture_page("future_picture_option"), PICTURE_PAGE);
+    }
+
+    #[test]
+    fn title_tabs_fit_with_room_between_spans_on_every_page() {
+        for page in 0..PAGE_COUNT {
+            let title = title_bar(page);
+            assert_eq!(title.spans.len(), PAGE_NAMES.len() + 1);
+            assert_eq!(title.spans[0].text, "Settings");
+            let mut end = 0;
+            for span in &title.spans {
+                assert!(span.column > end, "{span:?}");
+                end = span.column + span.text.chars().count() as u16;
+                assert!(end < COLUMNS, "{span:?}");
+            }
+        }
     }
 
     /// The screen effects' help texts carry their warnings: each is shown whole in the

@@ -1311,5 +1311,16 @@ export default {
   "{0}/{1} Verified": "Проверено {0}/{1}",
   "{0}/{1} runtimes verified": "Проверено компонентов: {0}/{1}",
   "−1 Level": "−1 уровень",
-  "−2 Levels": "−2 уровня"
+  "−2 Levels": "−2 уровня",
+  "HDR peak brightness": "Пиковая яркость HDR",
+  "HDR black level": "Уровень чёрного HDR",
+  "HDR brightness": "Яркость HDR",
+  "HDR HUD brightness": "Яркость интерфейса в HDR",
+  "Turn on HDR in your display settings first.": "Сначала включите HDR в настройках экрана.",
+  "Set this to the peak brightness of your display.": "Установите пиковую яркость вашего дисплея.",
+  "Lower gives deeper blacks. Raise it if shadows lose detail.": "Чем ниже, тем глубже чёрный. Увеличьте, если в тенях теряются детали.",
+  "Overall brightness of the picture in HDR.": "Общая яркость изображения в HDR.",
+  "Brightness of the HUD, menus and overlays in HDR.": "Яркость интерфейса, меню и оверлеев в HDR.",
+  "Turn on HDR10 above to adjust this.": "Включите HDR10 выше, чтобы изменить этот параметр.",
+  "{0} nits": "{0} нит"
 } satisfies Record<string, string>
